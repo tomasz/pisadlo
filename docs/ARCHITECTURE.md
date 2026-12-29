@@ -421,6 +421,7 @@ so are the values in the reply.
 | `text <path>` | the editor's text (up to what fits one socket buffer, 8 KB) |
 | `type <path> <text>` | each character as a key event |
 | `key <path> <chord>` | a key: `[cmd+][shift+]` and `return`, `escape` or a character |
+| `saveas <path> <new path>` | Save As to that path, without the panel (it runs in another process); done before the reply |
 | `button <path> <title>` | clicks the button with that title in the sheet on the document's window |
 | `quit` | terminates the app |
 

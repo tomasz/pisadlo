@@ -221,6 +221,40 @@ struct EndToEnd {
     }
 
     @Test(arguments: FrontEnd.all)
+    func saveAsResolvesTheIndentationForTheNewPath(frontEnd: FrontEnd) throws {
+        try Session.run(frontEnd) { session in
+            let other = session.directory.appendingPathComponent("other")
+            try FileManager.default.createDirectory(at: other, withIntermediateDirectories: false)
+            _ = try session.file(".editorconfig", "root = true\n[*]\nindent_style = space\nindent_size = 2\n")
+            _ = try session.file("other/.editorconfig", "root = true\n[*.txt]\nindent_style = space\nindent_size = 3\n")
+            let original = try session.file("notes.txt", "one\r\ntwo")
+            #expect(try session.exitCode(of: session.cli(original.path)) == 0)
+            #expect(try session.opened(original, mode: "normal")["status"] == "1:1     Spaces: 2     CRLF")
+            try session.type("typed ", in: original)
+            try #require(poll { session.text(original) == "typed one\ntwo" }, "the text was not typed")
+
+            // A directory with another .editorconfig. Only the indentation follows the path.
+            let moved = other.appendingPathComponent("notes.txt")
+            session.automation("saveas", original.path, moved.path)
+            try #require(poll { session.state(moved)?["edited"] == "0" }, "Save As did not save")
+            #expect(session.state(moved)?["status"] == "1:7     Spaces: 3     CRLF")
+            #expect(try Data(contentsOf: moved) == Data("typed one\r\ntwo\r\n".utf8))
+            #expect(try Data(contentsOf: original) == Data("one\r\ntwo".utf8))
+
+            let makefile = other.appendingPathComponent("Makefile")
+            session.automation("saveas", moved.path, makefile.path)
+            try #require(poll { session.state(makefile)?["edited"] == "0" }, "Save As did not save")
+            #expect(session.state(makefile)?["status"] == "1:7     Tabs: 4     CRLF")
+
+            // A Save As that fails (no such directory) changes nothing.
+            let failed = session.directory.appendingPathComponent("missing/notes.txt")
+            session.automation("saveas", makefile.path, failed.path)
+            #expect(session.state(failed) == nil)
+            #expect(session.state(makefile)?["status"] == "1:7     Tabs: 4     CRLF")
+        }
+    }
+
+    @Test(arguments: FrontEnd.all)
     func windowsDoNotCoverEachOther(frontEnd: FrontEnd) throws {
         try Session.run(frontEnd) { session in
             let first = try session.file("first.txt", "1\n")
