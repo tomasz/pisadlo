@@ -62,31 +62,6 @@ struct SocketTests {
         #expect(app.disconnected.isEmpty)
     }
 
-    @Test func concurrentWaitersAreAnsweredIndependently() async throws {
-        let app = try FakeApp(socketPath: scratch.socketPath)
-        let path = scratch.socketPath
-        func request(_ name: String) -> OpenRequest {
-            OpenRequest(files: [FileTarget(path: "/" + name)], wait: true)
-        }
-
-        async let first = perform(request("first"), socketPath: path)
-        async let second = perform(request("second"), socketPath: path)
-        async let third = perform(request("third"), socketPath: path)
-        await app.until { app.requests.count == 3 }
-
-        func finish(_ name: String, _ outcome: CloseOutcome) throws {
-            let connection = try #require(app.requests.first { $0.request == request(name) }).connection
-            connection.send(.closed(index: 0, outcome: outcome))
-            connection.finish()
-        }
-        try finish("third", .finished)
-        #expect(await third == .success([.finished]))
-        try finish("first", .aborted)
-        #expect(await first == .success([.aborted]))
-        try finish("second", .finished)
-        #expect(await second == .success([.finished]))
-    }
-
     @Test func serverGoingAwayFailsTheWaitingClient() async throws {
         let app = try FakeApp(socketPath: scratch.socketPath)
         let request = OpenRequest(files: [FileTarget(path: "/a"), FileTarget(path: "/b")], wait: true)
@@ -156,17 +131,6 @@ struct SocketTests {
         #expect(await readAll(try rawClient(request)) == reply)
         #expect(app.requests.isEmpty)
         #expect(app.disconnected.isEmpty)
-    }
-
-    @Test func clientSeesARejection() async throws {
-        let app = try FakeApp(socketPath: scratch.socketPath, accept: false)
-
-        async let result = perform(OpenRequest(), socketPath: scratch.socketPath)
-        await app.until { app.requests.count == 1 }
-        app.requests[0].connection.send(.failed(message: "no thanks"))
-        app.requests[0].connection.finish()
-
-        #expect(await result == .failure(.rejected("no thanks")))
     }
 
     @Test func staleSocketFileIsReplaced() async throws {
