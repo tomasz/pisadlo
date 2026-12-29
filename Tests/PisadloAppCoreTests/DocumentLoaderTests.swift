@@ -100,6 +100,27 @@ import Testing
         #expect(try load("/p/Makefile").configuration.indentation == Indentation(style: .spaces, width: 2))
     }
 
+    @Test(arguments: [
+        ("/p/two/file.txt", Indentation(style: .spaces, width: 2)),
+        ("/p/two/Makefile", Indentation(style: .spaces, width: 2)),
+        ("/p/Makefile", Indentation(style: .tabs, width: 4)),
+        ("/p/file.txt", Indentation(style: .spaces, width: 3, tabWidth: 4)),
+    ])
+    func indentationForANewPathIsWhatOpeningItGives(path: String, expected: Indentation) throws {
+        fileSystem.set(Data("[*]\nindent_style = space\nindent_size = 2\n".utf8), at: "/p/two/.editorconfig")
+        let text = "a:\n   b: 1\n   c: 2\n"
+        #expect(loader.indentation(of: text, at: URL(fileURLWithPath: path)) == expected)
+        #expect(try load(path, text).configuration.indentation == expected)
+    }
+
+    @Test func indentationForANewPathFallsBackToSettings() {
+        let loader = DocumentLoader(fileSystem: fileSystem, settingsStore: store {
+            $0.insertSpaces = false
+            $0.indentWidth = 8
+        })
+        #expect(loader.indentation(of: "plain\n", at: URL(fileURLWithPath: "/p/a.txt")) == Indentation(style: .tabs, width: 8))
+    }
+
     // MARK: Line endings, encodings, save options
 
     @Test func theFilesOwnLineEndingsAndEncodingWinOverEditorConfig() throws {

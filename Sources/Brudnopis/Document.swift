@@ -82,7 +82,8 @@ final class Document {
     }
 
     func saveAs(to url: URL) {
-        write(to: url)
+        guard write(to: url) else { return }
+        editor.indentation = loader.indentation(of: editor.text, at: url)
     }
 
     /// Saves in place through `DocumentLoader`. A failure is shown and reported as `false`.

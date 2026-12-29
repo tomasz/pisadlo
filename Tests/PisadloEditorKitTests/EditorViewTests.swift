@@ -216,6 +216,26 @@ private struct Harness {
         #expect(harness.textView.undoManager?.canUndo == false)
     }
 
+    @Test func newIndentationLeavesTheTextTheSelectionAndUndoAlone() {
+        let harness = Harness("ab")
+        harness.textView.insertTab(nil)
+        harness.textView.setSelectedRange(NSRange(location: 1, length: 2))
+        var edits = 0
+        harness.editor.onTextChange = { edits += 1 }
+        harness.editor.indentation = Indentation(style: .tabs, width: 8)
+        #expect(edits == 0)
+        #expect(harness.editor.text == "ab  ")
+        #expect(harness.textView.selectedRange() == NSRange(location: 1, length: 2))
+        #expect(harness.editor.statusBar.text == "1:2     Tabs: 8     LF")
+        #expect(harness.textView.defaultParagraphStyle?.defaultTabInterval == 8 * harness.textView.metrics.advance)
+
+        harness.textView.undoManager?.undo()
+        #expect(harness.editor.text == "ab")
+        harness.textView.setSelectedRange(NSRange(location: 2, length: 0))
+        harness.textView.insertTab(nil)
+        #expect(harness.editor.text == "ab\t")
+    }
+
     @Test func statusBarShowsTheLockAndTheItems() {
         let bar = StatusBarView()
         bar.update(items: ["3:7", "Spaces: 4", "LF"], lock: "Read-only")

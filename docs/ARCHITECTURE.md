@@ -326,6 +326,9 @@ its resolved `EditorConfiguration`:
   normalized: its CRs stay in the text as characters and it is saved as LF, so
   every line keeps the terminator it had and new lines get LF.
 - `FileSystem.write` overwrites in place, so links, permissions and the path git handed out survive.
+- Save As (and the first save of an untitled document) resolves the indentation
+  again, for the new path, once the file is written. Every other row keeps what
+  was decided when the document was opened, until it is opened again.
 - Directories and devices are refused (`DocumentError.notAFile`); a path where
   nothing exists is an empty document created on save.
 
