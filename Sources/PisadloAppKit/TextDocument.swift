@@ -118,7 +118,10 @@ final class TextDocument: NSDocument {
     func finish() {
         guard configuration.readOnly == nil, let fileURL else { return close() }
         save(to: fileURL, ofType: Self.typeName, for: .saveOperation) { [self] error in
-            guard error == nil else { return _ = presentError(error!) }
+            if let error {
+                if let window = windowForSheet { presentError(error, modalFor: window, delegate: nil, didPresent: nil, contextInfo: nil) }
+                return
+            }
             // Saved, whatever the edit adopted from the save still has to tell the change count.
             updateChangeCount(.changeCleared)
             close()
