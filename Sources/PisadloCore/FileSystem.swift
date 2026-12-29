@@ -15,6 +15,7 @@ public struct FileInfo: Equatable, Sendable {
 }
 
 /// Port to the file system (the real one in the apps, an in-memory fake in unit tests).
+/// Also how `.editorconfig` files are found: by probing parent directories with `read`.
 public protocol FileSystem: Sendable {
     /// `nil` when nothing exists at `url`. Symbolic links are followed.
     func info(at url: URL) -> FileInfo?

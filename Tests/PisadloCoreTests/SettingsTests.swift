@@ -3,13 +3,25 @@ import PisadloCore
 import Testing
 
 @Suite struct SettingsTests {
-    @Test func sanitizingKeepsSensibleValuesAndReplacesNonsense() {
+    @Test func sanitizingKeepsSensibleValues() {
         var settings = Settings()
+        settings.fontName = "Menlo"
         settings.fontSize = 18
+        settings.indentWidth = 2
+        settings.commitGuideColumn = 80
         #expect(settings.sanitized() == settings)
+    }
+
+    @Test func sanitizingReplacesNonsenseWithDefaults() {
+        var settings = Settings()
+        settings.fontName = ""
         settings.fontSize = 0
+        settings.indentWidth = -1
+        settings.commitGuideColumn = 0
+        settings.subjectColumn = 100_000
         #expect(settings.sanitized() == Settings())
         settings.fontSize = .nan
+        settings.indentWidth = 99
         #expect(settings.sanitized() == Settings())
     }
 
@@ -42,20 +54,55 @@ private final class EphemeralDefaults: UserDefaults {
         try withStore { _, store in #expect(store.load() == Settings()) }
     }
 
+    @Test func readsEveryKey() throws {
+        try withStore { defaults, store in
+            defaults.set("Menlo", forKey: "FontName")
+            defaults.set(15.5, forKey: "FontSize")
+            defaults.set(2, forKey: "IndentWidth")
+            defaults.set(false, forKey: "InsertSpaces")
+            defaults.set(false, forKey: "WrapLines")
+            defaults.set(false, forKey: "ShowLineNumbers")
+            defaults.set(false, forKey: "ShowStatusBar")
+            defaults.set(80, forKey: "CommitGuideColumn")
+            defaults.set(60, forKey: "SubjectColumn")
+
+            var expected = Settings()
+            expected.fontName = "Menlo"
+            expected.fontSize = 15.5
+            expected.indentWidth = 2
+            expected.insertSpaces = false
+            expected.wrapLines = false
+            expected.showLineNumbers = false
+            expected.showStatusBar = false
+            expected.commitGuideColumn = 80
+            expected.subjectColumn = 60
+            #expect(store.load() == expected)
+            #expect(Settings.Key.allCases.allSatisfy { defaults.object(forKey: $0.rawValue) != nil })
+        }
+    }
+
     /// `defaults write io.cudz.pisadlo FontSize 14` (no `-int`) stores a string.
     @Test func acceptsStringsAsWrittenByTheDefaultsCommand() throws {
         try withStore { defaults, store in
             defaults.set("14", forKey: "FontSize")
-            #expect(store.load().fontSize == 14)
+            defaults.set("2", forKey: "IndentWidth")
+            defaults.set("NO", forKey: "InsertSpaces")
+            defaults.set("false", forKey: "WrapLines")
+            let settings = store.load()
+            #expect(settings.fontSize == 14)
+            #expect(settings.indentWidth == 2)
+            #expect(!settings.insertSpaces)
+            #expect(!settings.wrapLines)
         }
     }
 
     @Test func garbageFallsBackToDefaults() throws {
         try withStore { defaults, store in
-            for garbage in ["huge", "", ["not", "a", "number"], -3] as [Any] {
-                defaults.set(garbage, forKey: "FontSize")
-                #expect(store.load() == Settings())
-            }
+            defaults.set("huge", forKey: "FontSize")
+            defaults.set(-3, forKey: "IndentWidth")
+            defaults.set(["not", "a", "number"], forKey: "CommitGuideColumn")
+            defaults.set("", forKey: "SubjectColumn")
+            #expect(store.load() == Settings())
         }
     }
 

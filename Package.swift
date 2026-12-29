@@ -44,7 +44,7 @@ let package = Package(
         ),
 
         .testTarget(name: "PisadloWireTests", dependencies: ["PisadloWire"]),
-        .testTarget(name: "PisadloCoreTests", dependencies: ["PisadloCore"]),
+        .testTarget(name: "PisadloCoreTests", dependencies: ["PisadloCore", "PisadloTestSupport"]),
         .testTarget(name: "PisadloIPCTests", dependencies: ["PisadloIPC"]),
         .testTarget(name: "PisadloAppCoreTests", dependencies: ["PisadloAppCore", "PisadloTestSupport"]),
         .testTarget(name: "PisadloEditorKitTests", dependencies: ["PisadloEditorKit"]),

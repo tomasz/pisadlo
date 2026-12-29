@@ -66,6 +66,43 @@ public final class EditorView: NSView, NSTextViewDelegate {
         textView.scrollRangeToVisible(range)
     }
 
+    /// Takes over what a save wrote (trimmed whitespace, final newline) as one
+    /// undoable edit of just the part that differs. The selection stays on the text
+    /// it was on and the view does not scroll. Returns whether anything changed.
+    @discardableResult
+    public func adopt(savedText: String) -> Bool {
+        let old = storage.mutableString
+        let new = savedText as NSString
+        guard !old.isEqual(to: savedText) else { return false }
+        let limit = min(old.length, new.length)
+        var prefix = 0
+        while prefix < limit, old.character(at: prefix) == new.character(at: prefix) { prefix += 1 }
+        var suffix = 0
+        while suffix < limit - prefix,
+              old.character(at: old.length - 1 - suffix) == new.character(at: new.length - 1 - suffix) { suffix += 1 }
+        // Where an offset of the old text is in the new one. A save only removes
+        // characters (never one equal to the character kept after it) and appends
+        // at the end, so walking both texts and skipping what is gone is exact.
+        func moved(_ offset: Int) -> Int {
+            guard offset > prefix else { return offset }
+            var result = prefix
+            for index in prefix..<min(offset, old.length)
+            where result < new.length && old.character(at: index) == new.character(at: result) { result += 1 }
+            return result
+        }
+        let selected = textView.selectedRange()
+        let start = moved(selected.location)
+        textView.apply(
+            TextEdit(
+                range: NSRange(location: prefix, length: old.length - prefix - suffix),
+                replacement: new.substring(with: NSRange(location: prefix, length: new.length - prefix - suffix)),
+                selection: NSRange(location: start, length: moved(NSMaxRange(selected)) - start)
+            ),
+            scrolls: false
+        )
+        return true
+    }
+
     // MARK: Setup
 
     private func configureTextView(container: NSTextContainer) {
@@ -89,24 +126,34 @@ public final class EditorView: NSView, NSTextViewDelegate {
         textView.minSize = .zero
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.isVerticallyResizable = true
-        container.widthTracksTextView = true
-        textView.autoresizingMask = .width
+        if configuration.wrapsLines {
+            container.widthTracksTextView = true
+            textView.autoresizingMask = .width
+        } else {
+            container.size.width = CGFloat.greatestFiniteMagnitude
+            textView.isHorizontallyResizable = true
+        }
     }
 
     private func configureScrollView() {
-        let barHeight = StatusBarView.height
+        // A read-only document always says why, whatever the setting.
+        let showsStatusBar = configuration.showsStatusBar || configuration.readOnly != nil
+        let barHeight = showsStatusBar ? StatusBarView.height : 0
         scrollView.frame = NSRect(x: 0, y: barHeight, width: bounds.width, height: bounds.height - barHeight)
         scrollView.autoresizingMask = [.width, .height]
         scrollView.borderType = .noBorder
         scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = !configuration.wrapsLines
         scrollView.backgroundColor = .textBackgroundColor
         textView.frame.size = scrollView.contentSize
         scrollView.documentView = textView
         addSubview(scrollView)
 
-        statusBar.frame = NSRect(x: 0, y: 0, width: bounds.width, height: barHeight)
-        statusBar.autoresizingMask = [.width, .maxYMargin]
-        addSubview(statusBar)
+        if showsStatusBar {
+            statusBar.frame = NSRect(x: 0, y: 0, width: bounds.width, height: barHeight)
+            statusBar.autoresizingMask = [.width, .maxYMargin]
+            addSubview(statusBar)
+        }
         if configuration.showsLineNumbers {
             let gutter = LineNumberGutter(scrollView: scrollView, textView: textView, font: gutterFont)
             scrollView.verticalRulerView = gutter
@@ -122,7 +169,8 @@ public final class EditorView: NSView, NSTextViewDelegate {
 
     private func applyFont() {
         let size = CGFloat(fontSize)
-        let font = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        let font = configuration.fontName.flatMap { NSFont(name: $0, size: size) }
+            ?? .monospacedSystemFont(ofSize: size, weight: .regular)
         let metrics = EditorMetrics(font: font)
         let style = NSMutableParagraphStyle()
         style.tabStops = []
@@ -146,6 +194,8 @@ public final class EditorView: NSView, NSTextViewDelegate {
     }
 
     private func updateStatus() {
+        // Nothing to compute for a bar that is not shown.
+        guard statusBar.superview != nil else { return }
         let status = StatusText(text: storage.mutableString, utf16Offset: textView.selectedRange().location, configuration: configuration)
         statusBar.update(items: [status.position, status.indentation, status.lineEnding], lock: status.lock)
     }

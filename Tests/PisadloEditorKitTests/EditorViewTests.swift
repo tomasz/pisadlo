@@ -16,7 +16,7 @@ private struct Harness {
     ) {
         let configuration = EditorConfiguration(
             indentation: indentation, lineEnding: .lf,
-            fontSize: 13, showsLineNumbers: !commit,
+            fontName: nil, fontSize: 13, wrapsLines: true, showsLineNumbers: !commit, showsStatusBar: true,
             guideColumn: commit ? 72 : nil, subjectColumn: commit ? 50 : nil, readOnly: readOnly
         )
         editor = EditorView(text: text, configuration: configuration)
@@ -66,6 +66,15 @@ private struct Harness {
         #expect(harness.editor.text == "a\nb\n")
         harness.textView.insertBacktab(nil)
         #expect(harness.editor.text == "a\nb\n")
+    }
+
+    @Test func backspaceDeletesToThePreviousIndentStop() {
+        let harness = Harness("      x", selection: 6)
+        harness.textView.deleteBackward(nil)
+        #expect(harness.editor.text == "    x")
+        harness.textView.setSelectedRange(NSRange(location: 5, length: 0))
+        harness.textView.deleteBackward(nil)
+        #expect(harness.editor.text == "    ")
     }
 
     @Test func readOnlyIgnoresTheIndentKeys() {
@@ -174,6 +183,29 @@ private struct Harness {
         #expect(harness.editor.statusBar.text == "2:2     Spaces: 4     LF")
         harness.editor.reveal(line: nil, column: 1)
         #expect(harness.textView.selectedRange() == NSRange(location: 4, length: 0))
+    }
+
+    @Test func adoptingSavedTextEditsOnlyTheDifferenceAndCanBeUndone() {
+        let harness = Harness("one  \ntwo", selection: 2)
+        harness.editor.adopt(savedText: "one\ntwo\n")
+        #expect(harness.editor.text == "one\ntwo\n")
+        #expect(harness.textView.selectedRange() == NSRange(location: 2, length: 0))
+        harness.textView.undoManager?.undo()
+        #expect(harness.editor.text == "one  \ntwo")
+        #expect(!harness.editor.adopt(savedText: "one  \ntwo"))
+    }
+
+    @Test func adoptingSavedTextKeepsTheSelectionOnItsText() {
+        // "xy" selected, after a line of spaces that the save trims.
+        let harness = Harness("a\n    \nxyz")
+        harness.textView.setSelectedRange(NSRange(location: 7, length: 2))
+        #expect(harness.editor.adopt(savedText: "a\n\nxyz\n"))
+        #expect(harness.textView.selectedRange() == NSRange(location: 3, length: 2))
+        // The insertion point at the very end stays before the added line break; one
+        // in trimmed spaces lands where they were.
+        let end = Harness("a  \nb  ")
+        end.editor.adopt(savedText: "a\nb\n")
+        #expect(end.textView.selectedRange() == NSRange(location: 3, length: 0))
     }
 
     @Test func zoomKeepsTheGuideOnTheColumn() {

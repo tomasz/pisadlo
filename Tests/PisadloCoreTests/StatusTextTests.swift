@@ -71,8 +71,8 @@ import Testing
 
     func configuration(_ indentation: Indentation, _ lineEnding: LineEnding) -> EditorConfiguration {
         EditorConfiguration(
-            indentation: indentation, lineEnding: lineEnding, fontSize: 13,
-            showsLineNumbers: true, guideColumn: nil, subjectColumn: nil,
+            indentation: indentation, lineEnding: lineEnding, fontName: nil, fontSize: 13,
+            wrapsLines: true, showsLineNumbers: true, showsStatusBar: true, guideColumn: nil, subjectColumn: nil,
             readOnly: nil
         )
     }

@@ -35,8 +35,22 @@ extension LineEnding {
     }
 }
 
-/// Changes made to (normalized) text when it is saved.
+/// Changes made to (normalized) text when it is saved, if the configuration asks for them.
 public enum SaveTransform {
+    /// Removes spaces and tabs at the end of every line.
+    public static func trimmingTrailingWhitespace(_ text: String) -> String {
+        var out: [UInt8] = []
+        out.reserveCapacity(text.utf8.count)
+        var trailing = 0
+        for byte in text.utf8 {
+            if byte == lineFeed { out.removeLast(trailing) }
+            trailing = byte == UInt8(ascii: " ") || byte == UInt8(ascii: "\t") ? trailing + 1 : 0
+            out.append(byte)
+        }
+        out.removeLast(trailing)
+        return String(decoding: out, as: UTF8.self)
+    }
+
     /// Appends a line feed unless the text is empty or already ends with one.
     public static func ensuringFinalNewline(_ text: String) -> String {
         text.isEmpty || text.utf8.last == lineFeed ? text : text + "\n"

@@ -121,6 +121,30 @@ private let tabs = Indentation(style: .tabs, width: 4)
         #expect(apply(before) { IndentEngine.backtab(in: $0, selection: $1, indentation: indentation) } == after)
     }
 
+    @Test(arguments: [
+        ("    |", spaces4, "|"),
+        ("        |a", spaces4, "    |a"),
+        ("      |a", spaces4, "    |a"),  // from between stops to the previous stop
+        ("     |a", spaces4, nil),  // one character: the default does the same
+        ("    |    a", spaces4, "|    a"),
+        ("x\n    |a", spaces4, "x\n|a"),
+        ("  |", spaces2, "|"),
+        ("   |", spaces2, nil),
+        ("    |", spaces2, "  |"),
+        // Not leading soft tabs: the text view's default applies.
+        ("|", spaces4, nil),
+        (" |", spaces4, nil),
+        ("a    |", spaces4, nil),
+        ("\t    |", spaces4, nil),
+        ("    |", tabs, nil),
+        ("\t\t|", tabs, nil),
+        ("  [  ]a", spaces4, nil),
+        ("a\n|b", spaces4, nil),
+    ] as [(String, Indentation, String?)])
+    func backspace(before: String, indentation: Indentation, after: String?) {
+        #expect(apply(before) { IndentEngine.backspace(in: $0, selection: $1, indentation: indentation) } == after)
+    }
+
     @Test func tabWidthDefaultsToIndentWidth() {
         #expect(Indentation(style: .tabs, width: 8).tabWidth == 8)
         #expect(Indentation(style: .spaces, width: 2, tabWidth: 8).tabWidth == 8)
@@ -138,5 +162,6 @@ private let tabs = Indentation(style: .tabs, width: 4)
         #expect(IndentEngine.newline(in: "ab", selection: outside).range == NSRange(location: 2, length: 0))
         #expect(IndentEngine.tab(in: "ab", selection: outside, indentation: tabs).range == NSRange(location: 2, length: 0))
         #expect(IndentEngine.backtab(in: "ab", selection: outside, indentation: tabs) == nil)
+        #expect(IndentEngine.backspace(in: "ab", selection: outside, indentation: spaces4) == nil)
     }
 }

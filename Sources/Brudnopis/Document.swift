@@ -86,9 +86,8 @@ final class Document {
     func write(to url: URL? = nil) -> Bool {
         guard let url = url ?? fileURL else { return false }
         do {
-            let text = editor.text
-            try loader.save(text, to: url, configuration: configuration)
-            savedText = text
+            savedText = try loader.save(editor.text, to: url, configuration: configuration)
+            editor.adopt(savedText: savedText)
             fileURL = url
             isEdited = false
             return true

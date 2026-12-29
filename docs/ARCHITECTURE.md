@@ -20,7 +20,7 @@ PisadloAppCore ──► PisadloCore ◄── PisadloEditorKit ──► Pisadl
 | Module | Contains | May import |
 | --- | --- | --- |
 | PisadloWire | Wire protocol messages and codec, the blocking client (`Wire.connect`, `Wire.perform`), CLI argument parser, socket path, exit codes | Swift stdlib, Darwin |
-| PisadloCore | Pure text logic and its ports: document kinds, indent detection and the indent keys (`IndentEngine`), line endings, text codec, `EditorConfiguration`, `StatusText`/`TextPosition`; ports `FileSystem` and `SettingsStore` with their real adapters (`LocalFileSystem`, `UserDefaultsSettingsStore`) | Foundation |
+| PisadloCore | Pure text logic and its ports: document kinds, indent detection and the indent keys (`IndentEngine`), line endings, text codec, `.editorconfig`, `EditorConfiguration`, `StatusText`/`TextPosition`; ports `FileSystem` and `SettingsStore` with their real adapters (`LocalFileSystem`, `UserDefaultsSettingsStore`) | Foundation |
 | PisadloIPC | The app side of the wire protocol: `SocketServer`, `ClientConnection` | Dispatch, Darwin, PisadloWire |
 | PisadloAppCore | Use cases: `SessionCoordinator` (open requests, wait bookkeeping), `DocumentLoader` (load, save, editor configuration resolution). Reaches the UI only through ports | Foundation, Core, Wire |
 | PisadloTestSupport | In-memory fakes of the Core ports; linked by test targets only | Foundation, Core |
@@ -124,7 +124,7 @@ command, `brudnopis`.
 
 Shape: `WindowGroup(for: Int.self)`, one window per document id, with its own
 document model. `DocumentGroup` was ruled out: its document is created from a
-`FileWrapper` without a URL (no in-place save, no
+`FileWrapper` without a URL (no `.editorconfig` lookup, no in-place save, no
 document for a path that does not exist yet), and its API has no place to
 decide how a close goes or to learn how it went, which wait mode needs.
 
@@ -311,16 +311,18 @@ its resolved `EditorConfiguration`:
 
 | Aspect | Decided by, first match wins |
 | --- | --- |
-| Indent style and width | Makefile → tabs; detected from content; 4 spaces |
-| Line endings | the file's terminator (LF for a file that mixes LF and CRLF); LF |
-| Encoding | the file's (UTF-8, UTF-8 with BOM, UTF-16 with BOM, else ISO Latin 1); UTF-8 for a new or empty file |
-| Final newline on save | always added when missing; nothing else is changed |
-| Font size | `Settings` (the zoom level); 13 |
+| Indent style and width | `.editorconfig`; Makefile → tabs; detected from content; `Settings` |
+| Line endings | the file's terminator (LF for a file that mixes LF and CRLF); `end_of_line`; LF |
+| Encoding | the file's (UTF-8, UTF-8 with BOM, UTF-16 with BOM, else ISO Latin 1); for new or empty files `charset`; UTF-8 |
+| Trim trailing whitespace on save | never for patches; `trim_trailing_whitespace`; off |
+| Final newline on save | `insert_final_newline`; on |
+| Font, wrapping, line numbers, status bar, guide columns | `Settings` (the keys are in the README); a read-only document always has its status bar |
 | Read-only | binary (NUL in the first 8000 bytes); larger than 10 MB; `--view`; not writable |
-| Guides, gutter | commit messages: columns 72 and 50, no line numbers; others: line numbers, no guides |
+| Guides, gutter | commit messages: the two guide columns (72 and 50 unless set), no line numbers; others: line numbers, no guides |
 
 - `TextCodec` never loses bytes on decoding; text the file's encoding cannot represent is a save error.
-- Existing files are never converted. A file that mixes LF and CRLF is not
+- Existing files are never converted: `end_of_line` and `charset` only apply
+  where the file has nothing to preserve. A file that mixes LF and CRLF is not
   normalized: its CRs stay in the text as characters and it is saved as LF, so
   every line keeps the terminator it had and new lines get LF.
 - `FileSystem.write` overwrites in place, so links, permissions and the path git handed out survive.
@@ -337,12 +339,13 @@ editor font, which also sets the tab stops). The gutter is an `NSRulerView`
 that numbers line starts among the visible line fragments through `LineIndex`,
 which counts from its last answer instead of from the top, and numbers the
 empty last line only when it is on screen; an edit makes it count from the top
-again. The editor fills its own status bar (`StatusText`) when the selection
+again. The editor fills its own status bar (`StatusText`), if it shows one, when the selection
 changes: the position comes from one scan from the top of the text
 (about 0.6 ms per MB); past 10 000 UTF-16 units into a line the column is that
 distance instead of a count of characters. Text is saved in place through
-`NSDocument.writeSafely`; the final newline a save adds goes to the file only,
-not into the open window. New
+`NSDocument.writeSafely`, and what a save changed (trimmed whitespace, final
+newline) comes back into the view as one undoable edit that keeps the selection
+on its text, does not scroll, and does not leave the document "Edited". New
 windows are cascaded by hand, since they do not come from a nib.
 
 ## App bundle
