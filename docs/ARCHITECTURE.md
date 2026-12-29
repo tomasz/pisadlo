@@ -52,9 +52,6 @@ Rules:
   empty extension, so that their modules need not know AppCore:
   `ClientConnection` (IPC) is `RequestReplying`, `Activator` (EditorKit) is
   `AppActivating`.
-- Product names must not differ only by case (`pisadlo` is the CLI, so no
-  product is named `Pisadlo`); the Makefile renames the app executable when it
-  assembles the bundle.
 
 The system text engine is the wheel: editing, undo, the find bar, IME, spelling,
 services and accessibility all come from `NSTextView`. Behavior conventions (CLI
@@ -77,12 +74,9 @@ Everything before the first window is on the critical path; everything else is d
 
 ### Launch time
 
-`make bench` (`Support/bench.sh`; `make bench-<app>` for one) runs each release bundle's executable `RUNS`
-times (default 20) per file with `PISADLO_BENCH=<file>`: the app opens the file
-without taking focus, prints the milliseconds from process start (the kernel's
-start time of the process) to the end of the first run-loop turn that leaves a
-window on screen, its first frame committed, and exits (`Benchmark` in
-EditorKit, the same code for both front ends).
+`make bench`: see `Support/bench.sh` and `Benchmark` in EditorKit
+(`PISADLO_BENCH`). The numbers are milliseconds from process start to the end
+of the first run-loop turn that leaves a window on screen.
 
 Measured on an M-series Mac, macOS 27.3, medians of 15 to 20 runs; run-to-run
 noise is about ±2 ms. The session's screen was locked during these runs, so the
@@ -193,10 +187,7 @@ end                                  error unsupported%20version
 - Without `wait` the app closes the connection after `ok`.
 - With `wait` the app sends one `closed <index> <finished|aborted>` per file and
   closes the connection after the last one.
-- The types are `OpenRequest`, `FileTarget`, `ServerMessage`, `CloseOutcome`;
-  the codec is `OpenRequest.encoded()` / `OpenRequest(decoding:)` and
-  `ServerMessage.encoded()` / `ServerMessage(line:)`. A reader has a whole
-  request once it has seen `\nend\n`.
+- A reader has a whole request once it has seen `\nend\n`.
 - The app rejects (`error …`) another version, unknown flags, relative paths and
   anything else malformed (`WireError`).
 
@@ -207,9 +198,7 @@ as a position. `--wait` without a file is a usage error.
 
 ### Socket and server
 
-`SocketServer` (PisadloIPC) is the app's listener; the front end creates one,
-calls `start(onRequest:onDisconnect:)` and adopts `RequestReplying` on
-`ClientConnection` with an empty extension.
+`SocketServer` (PisadloIPC) is the app's listener.
 
 - The default socket directory is the per-user cache directory, which the
   system creates with mode 0700; the socket itself is 0600 and the server drops
@@ -225,9 +214,8 @@ calls `start(onRequest:onDisconnect:)` and adopts `RequestReplying` on
   both sides, never truncated.
 - Everything runs on the main queue (one read `DispatchSource` per descriptor):
   requests are tiny and are handled on the main thread anyway.
-- Invalid requests are answered with `error …` without reaching the app. The two
-  callbacks are described at `SocketServer.start`; the front end passes
-  `onDisconnect` to `SessionCoordinator.clientDidDisconnect`.
+- Invalid requests are answered with `error …` without reaching the app. A
+  disconnect after delivery goes to `SessionCoordinator.clientDidDisconnect`.
 
 ### The `pisadlo` command
 
@@ -309,14 +297,8 @@ only while a document waits. Esc first closes a visible find bar, does nothing
 while an input method composes, and never reaches the text view while a
 completion list is open (the list has its own window).
 
-Exit codes of `pisadlo` (`ExitCode`):
-
-| Code | Meaning |
-| --- | --- |
-| 0 | Opened; with `--wait`, every file closed `finished` |
-| 1 | Some file closed `aborted`, or the connection dropped while waiting |
-| 2 | Usage error |
-| 3 | The app could not be found, launched or reached, or it refused the request |
+Exit codes: `ExitCode` in PisadloWire; listed in the README. A connection
+dropped while waiting exits 1, a refused request 3.
 
 Errors are one line on stderr, prefixed `pisadlo: `; a usage error is followed
 by the usage text.
@@ -365,14 +347,8 @@ windows are cascaded by hand, since they do not come from a nib.
 
 ## App bundle
 
-`make pisadlo` assembles `build/Pisadło.app` from the SwiftPM release build and
-signs it ad hoc (`make pisadlo CONFIG=debug` gives `build/debug/Pisadło.app`,
-with the automation hook); `make brudnopis` does the same for `Brudnopis.app`.
-Each builds only its own app product and the CLI, never the other app. One set
-of rules in the Makefile serves both, from a three-line table per app (bundle
-name, SwiftPM product, executable name) and the one `Support/Info.plist`
-template; `check-<app>`, `bench-<app>`, `e2e-<app>`, `install-<app>` and
-`uninstall-<app>` are the same rules per app.
+One set of rules in the Makefile assembles both bundles from the SwiftPM build
+and the one `Support/Info.plist` template, and signs them ad hoc.
 
 ```
 Pisadło.app/Contents/Info.plist          from Support/Info.plist: name, id io.cudz.pisadlo, version from Wire.productVersion
@@ -383,8 +359,7 @@ Brudnopis.app/Contents/Info.plist        the same template, id io.cudz.brudnopis
                        Helpers/brudnopis the same CLI, renamed; `make install-brudnopis` links it
 ```
 
-The CLI is not in `MacOS` because `pisadlo` and `Pisadlo` are one name on a
-case-insensitive volume. `Info.plist` declares `public.text` (editor) and
+`Info.plist` declares `public.text` (editor) and
 `public.data` (viewer), both with rank Alternate: offered in "Open With", never
 taking a file type over. In code every file is one document type
 (`TextDocument.typeName`); what the bytes are is `DocumentLoader`'s decision.
@@ -416,10 +391,6 @@ except end-to-end.
   `PisadloE2ETests.swift`; the real `git commit` there runs with the CLI as
   `GIT_EDITOR` and none of the user's git configuration. Waiting is done on
   conditions (`poll`), with a timeout, never on sleeps.
-
-`.github/workflows/ci.yml` runs on GitHub's `xcode-27` runner (macOS 27) with
-Xcode 27.3: one job with `make build` and `make test`, and one job per app with
-`make check-<app>` and `make e2e-<app>`. All of them must pass.
 
 ### Automation hook
 

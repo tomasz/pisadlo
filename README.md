@@ -3,9 +3,10 @@
 Pisadło is the lightest possible native macOS plain-text editor: built to be
 git's editor and a quick file previewer, and to be on screen before you notice
 it launching (about 130 ms from process start to first window on an Apple
-silicon Mac). It is the system text view in a window, with a line-number gutter, a status bar and, for commit messages, the
-72- and 50-column guides. There is no syntax highlighting, no settings window
-and no theme: fonts and colors are the system's.
+silicon Mac). It is the system text view in a window, with a line-number
+gutter, a status bar and, for commit messages, the 72- and 50-column guides.
+There is no syntax highlighting, no settings window and no theme: fonts and
+colors are the system's.
 
 It comes with a tiny command, `pisadlo`, that hands files to the running app
 and can block until you are done with them.
@@ -71,9 +72,7 @@ reason in the status bar. Exit codes: 0 opened (with `--wait`: every file
 closed saved), 1 a file was closed discarded, 2 usage error, 3 the app could
 not be reached.
 
-Three environment variables exist for testing: `PISADLO_SOCKET` (the unix socket
-the command and the app meet on), `PISADLO_APP` (the app bundle to launch) and
-`PISADLO_BENCH` (a file the app opens to print its launch time and exit; `make bench`).
+`PISADLO_SOCKET` names the unix socket the command and the app meet on.
 
 ## Editing
 
@@ -109,11 +108,10 @@ changed. Cmd-plus and Cmd-minus write it and Cmd-0 removes it; by hand
     make bench        launch time, process start to first window (RUNS=20)
     make clean
 
-`check`, `e2e`, `bench`, `install` and `uninstall` exist per app, as
-`check-pisadlo`, `e2e-brudnopis` and so on; `make check`, `make e2e` and
-`make bench` run both. Building one app's bundle does not compile the other
-app; `e2e-<app>` does, since `swift test` compiles the whole package. `make e2e` opens windows, without taking focus, in private app instances
-on their own socket, so it can run next to the app you are using.
+`check`, `e2e`, `bench`, `install` and `uninstall` also exist per app
+(`check-pisadlo`, `e2e-brudnopis`, ...). `make e2e` opens windows, without
+taking focus, in private app instances on their own socket, so it can run next
+to the app you are using.
 
 How it is built, the wire protocol between command and app, and what launch
 costs: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
