@@ -13,16 +13,14 @@ public enum Automation {
         public var editor: EditorView
         public var isEdited: Bool
         public var mode: String
-        public var status: String
         /// What a menu command does, by chord, for commands whose menu items SwiftUI
         /// builds only for a key window; an inactive app (how tests run it) has none.
         public var unbuiltMenuItems: [String: () -> Void] = [:]
 
-        public init(editor: EditorView, isEdited: Bool, mode: String, status: String) {
+        public init(editor: EditorView, isEdited: Bool, mode: String) {
             self.editor = editor
             self.isEdited = isEdited
             self.mode = mode
-            self.status = status
         }
     }
 
@@ -57,7 +55,7 @@ public enum Automation {
                 "sheet=\(flag(window.attachedSheet != nil))",
                 "selection=\(textView.selectedRange().location)",
                 "origin=\(Int(window.frame.minX)),\(Int(window.frame.maxY))", "tabs=\(window.tabbedWindows?.count ?? 1)",
-                "status=\(Wire.percentEncode(document.status))",
+                "status=\(Wire.percentEncode(editor.statusBar.text))",
             ].joined(separator: " ")
         case "text":
             // shortcut: one unqueued write, so only for texts that fit the socket buffer (8 KB).
@@ -81,7 +79,7 @@ public enum Automation {
 
     /// Delivers a key the way AppKit would: Command chords as key equivalents (the
     /// window's views first, then the main menu), everything else as a keyDown to the
-    /// window. `chord` is `[cmd+][shift+][alt+]<return|escape|tab|backspace|plus|character>`.
+    /// window. `chord` is `[cmd+][shift+]<return|escape|character>`.
     private static func press(_ chord: String, window: NSWindow, unbuilt: (() -> Void)?) -> Bool {
         var parts = chord.split(separator: "+", omittingEmptySubsequences: false).map(String.init)
         guard let name = parts.popLast(), !name.isEmpty else { return false }
@@ -90,16 +88,12 @@ public enum Automation {
             switch part {
             case "cmd": modifiers.insert(.command)
             case "shift": modifiers.insert(.shift)
-            case "alt": modifiers.insert(.option)
             default: return false
             }
         }
         let (keyCode, characters): (UInt16, String) = switch name {
         case "return": (36, "\r")
         case "escape": (53, "\u{1B}")
-        case "tab": (48, modifiers.contains(.shift) ? "\u{19}" : "\t")
-        case "backspace": (51, "\u{7F}")
-        case "plus": (24, "+")
         default: (0, name)
         }
         post(keyCode, characters, modifiers, to: window, unbuilt: unbuilt)

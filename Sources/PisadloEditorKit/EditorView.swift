@@ -3,27 +3,23 @@ import PisadloCore
 
 /// The editor both front ends embed: a scroll view with the text view and its
 /// line-number gutter, and the status bar underneath. Everything it shows comes
-/// from an `EditorConfiguration`; the colors are `Theme.system`.
-public final class EditorView: NSView, NSTextViewDelegate, @preconcurrency NSTextStorageDelegate {
+/// from an `EditorConfiguration`; the colors are the semantic system colors.
+public final class EditorView: NSView, NSTextViewDelegate {
     public let textView: EditorTextView
     public let statusBar: StatusBarView
     public let configuration: EditorConfiguration
     /// The text was edited (typing, paste, undo).
     public var onTextChange: (() -> Void)?
-    public var onSelectionChange: (() -> Void)?
     /// The view arrived in its window: the moment for whatever needs the window itself.
     public var onMoveToWindow: (() -> Void)?
     public var fontSize: Double { didSet { applyFont() } }
 
-    private let theme = Theme.system
     private let scrollView = NSScrollView()
     // TextKit 1 is assembled by hand, and then nothing else retains the storage.
     private let storage = NSTextStorage()
     private var gutter: LineNumberGutter?
-    private var editedFrom = 0
 
-    /// - Parameter embedsStatusBar: `false` when the front end draws its own bar.
-    public init(text: String, configuration: EditorConfiguration, embedsStatusBar: Bool = true) {
+    public init(text: String, configuration: EditorConfiguration) {
         self.configuration = configuration
         fontSize = configuration.fontSize
         statusBar = StatusBarView()
@@ -41,9 +37,9 @@ public final class EditorView: NSView, NSTextViewDelegate, @preconcurrency NSTex
         super.init(frame: NSRect(x: 0, y: 0, width: 720, height: 600))
 
         configureTextView(container: container)
-        configureScrollView(embedsStatusBar: embedsStatusBar)
+        configureScrollView()
         applyFont()
-        storage.delegate = self
+        updateStatus()
         textView.delegate = self
     }
 
@@ -60,49 +56,14 @@ public final class EditorView: NSView, NSTextViewDelegate, @preconcurrency NSTex
         onMoveToWindow?()
     }
 
-    /// Moves the insertion point and scrolls it into view.
-    public func select(utf16Offset: Int) {
-        let range = NSRange(location: min(max(0, utf16Offset), storage.length), length: 0)
+    /// Places the insertion point at a 1-based position, as given on the command line
+    /// (clamped to the text), and scrolls it into view. No line: nothing to do.
+    public func reveal(line: Int?, column: Int?) {
+        guard let line else { return }
+        let range = NSRange(location: TextPosition.utf16Offset(in: storage.mutableString, line: line, column: column), length: 0)
         layoutSubtreeIfNeeded()
         textView.setSelectedRange(range)
         textView.scrollRangeToVisible(range)
-    }
-
-    /// Takes over what a save wrote (the added final newline) as one
-    /// undoable edit of just the part that differs. The selection stays on the text
-    /// it was on and the view does not scroll. Returns whether anything changed.
-    @discardableResult
-    public func adopt(savedText: String) -> Bool {
-        let old = storage.mutableString
-        let new = savedText as NSString
-        guard !old.isEqual(to: savedText) else { return false }
-        let limit = min(old.length, new.length)
-        var prefix = 0
-        while prefix < limit, old.character(at: prefix) == new.character(at: prefix) { prefix += 1 }
-        var suffix = 0
-        while suffix < limit - prefix,
-              old.character(at: old.length - 1 - suffix) == new.character(at: new.length - 1 - suffix) { suffix += 1 }
-        // Where an offset of the old text is in the new one. A save only removes
-        // characters (never one equal to the character kept after it) and appends
-        // at the end, so walking both texts and skipping what is gone is exact.
-        func moved(_ offset: Int) -> Int {
-            guard offset > prefix else { return offset }
-            var result = prefix
-            for index in prefix..<min(offset, old.length)
-            where result < new.length && old.character(at: index) == new.character(at: result) { result += 1 }
-            return result
-        }
-        let selected = textView.selectedRange()
-        let start = moved(selected.location)
-        textView.apply(
-            TextEdit(
-                range: NSRange(location: prefix, length: old.length - prefix - suffix),
-                replacement: new.substring(with: NSRange(location: prefix, length: new.length - prefix - suffix)),
-                selection: NSRange(location: start, length: moved(NSMaxRange(selected)) - start)
-            ),
-            scrolls: false
-        )
-        return true
     }
 
     // MARK: Setup
@@ -111,7 +72,6 @@ public final class EditorView: NSView, NSTextViewDelegate, @preconcurrency NSTex
         textView.indentation = configuration.indentation
         textView.guideColumn = configuration.guideColumn
         textView.subjectColumn = configuration.subjectColumn
-        textView.guideColor = theme.guide
         textView.isEditable = configuration.readOnly == nil
         textView.isRichText = false
         textView.allowsUndo = true
@@ -122,9 +82,9 @@ public final class EditorView: NSView, NSTextViewDelegate, @preconcurrency NSTex
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.isAutomaticTextReplacementEnabled = false
         textView.isAutomaticSpellingCorrectionEnabled = false
-        textView.backgroundColor = theme.background
-        textView.insertionPointColor = theme.insertionPoint
-        textView.selectedTextAttributes = [.backgroundColor: theme.selection]
+        textView.backgroundColor = .textBackgroundColor
+        textView.insertionPointColor = .controlAccentColor
+        textView.selectedTextAttributes = [.backgroundColor: NSColor.selectedTextBackgroundColor]
         textView.textContainerInset = NSSize(width: 3, height: 4)
         textView.minSize = .zero
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
@@ -133,22 +93,20 @@ public final class EditorView: NSView, NSTextViewDelegate, @preconcurrency NSTex
         textView.autoresizingMask = .width
     }
 
-    private func configureScrollView(embedsStatusBar: Bool) {
-        let barHeight = embedsStatusBar ? StatusBarView.height : 0
+    private func configureScrollView() {
+        let barHeight = StatusBarView.height
         scrollView.frame = NSRect(x: 0, y: barHeight, width: bounds.width, height: bounds.height - barHeight)
         scrollView.autoresizingMask = [.width, .height]
         scrollView.borderType = .noBorder
         scrollView.hasVerticalScroller = true
-        scrollView.backgroundColor = theme.background
+        scrollView.backgroundColor = .textBackgroundColor
         textView.frame.size = scrollView.contentSize
         scrollView.documentView = textView
         addSubview(scrollView)
 
-        if embedsStatusBar {
-            statusBar.frame = NSRect(x: 0, y: 0, width: bounds.width, height: barHeight)
-            statusBar.autoresizingMask = [.width, .maxYMargin]
-            addSubview(statusBar)
-        }
+        statusBar.frame = NSRect(x: 0, y: 0, width: bounds.width, height: barHeight)
+        statusBar.autoresizingMask = [.width, .maxYMargin]
+        addSubview(statusBar)
         if configuration.showsLineNumbers {
             let gutter = LineNumberGutter(scrollView: scrollView, textView: textView, font: gutterFont)
             scrollView.verticalRulerView = gutter
@@ -168,11 +126,11 @@ public final class EditorView: NSView, NSTextViewDelegate, @preconcurrency NSTex
         let metrics = EditorMetrics(font: font)
         let style = NSMutableParagraphStyle()
         style.tabStops = []
-        style.defaultTabInterval = metrics.tabInterval(tabWidth: configuration.indentation.tabWidth)
+        style.defaultTabInterval = CGFloat(max(1, configuration.indentation.tabWidth)) * metrics.advance
 
         textView.metrics = metrics
         textView.defaultParagraphStyle = style
-        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: theme.text, .paragraphStyle: style]
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.textColor, .paragraphStyle: style]
         // Set directly: the text view's own font setter would register with undo.
         storage.setAttributes(attributes, range: NSRange(location: 0, length: storage.length))
         textView.typingAttributes = attributes
@@ -182,21 +140,17 @@ public final class EditorView: NSView, NSTextViewDelegate, @preconcurrency NSTex
     }
 
     private func updateGutter() {
-        guard let gutter else { return }
         // shortcut: recounts every line on each edit (about 1 ms per MB); keep a running
         // count if typing in multi-megabyte files ever shows up in a profile.
-        gutter.textDidChange(at: editedFrom, lineCount: LineIndex.lineCount(in: storage.mutableString), metrics: textView.metrics)
-        editedFrom = storage.length
+        gutter?.textDidChange(lineCount: LineIndex.lineCount(in: storage.mutableString))
     }
 
-    // MARK: Delegates
-
-    public func textStorage(
-        _ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions,
-        range editedRange: NSRange, changeInLength delta: Int
-    ) {
-        if editedMask.contains(.editedCharacters) { editedFrom = min(editedFrom, editedRange.location) }
+    private func updateStatus() {
+        let status = StatusText(text: storage.mutableString, utf16Offset: textView.selectedRange().location, configuration: configuration)
+        statusBar.update(items: [status.position, status.indentation, status.lineEnding], lock: status.lock)
     }
+
+    // MARK: Delegate
 
     public func textDidChange(_ notification: Notification) {
         updateGutter()
@@ -204,6 +158,6 @@ public final class EditorView: NSView, NSTextViewDelegate, @preconcurrency NSTex
     }
 
     public func textViewDidChangeSelection(_ notification: Notification) {
-        onSelectionChange?()
+        updateStatus()
     }
 }

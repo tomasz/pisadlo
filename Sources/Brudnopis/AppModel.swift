@@ -60,12 +60,7 @@ final class AppModel: DocumentPresenter {
         server.onAutomation = { [unowned self] fields in
             Automation.run(fields, documentCount: documents.count) { url in
                 document(at: url).map { document in
-                    let status = document.status
-                    var automated = Automation.Document(
-                        editor: document.editor, isEdited: document.isEdited, mode: "\(document.mode)",
-                        status: [status.lock, status.position, status.indentation, status.lineEnding]
-                            .compactMap(\.self).joined(separator: "     ")
-                    )
+                    var automated = Automation.Document(editor: document.editor, isEdited: document.isEdited, mode: "\(document.mode)")
                     automated.unbuiltMenuItems = ["cmd+s": document.save, "cmd+shift+s": document.saveAs]
                     return automated
                 }
@@ -100,14 +95,14 @@ final class AppModel: DocumentPresenter {
             // the dialog. Without, it is opened afresh: the file may have changed since.
             guard presentation.mode == .wait, open.mode == .normal, !open.hasUnsavedChanges else {
                 show(open.id)
-                open.reveal(line: presentation.line, column: presentation.column)
+                open.editor.reveal(line: presentation.line, column: presentation.column)
                 return open.id
             }
             open.close()
         }
         do {
             let document = try add(presentation)
-            document.reveal(line: presentation.line, column: presentation.column)
+            document.editor.reveal(line: presentation.line, column: presentation.column)
             show(document.id)
             // Not for wait documents: nobody reopens COMMIT_EDITMSG from Open Recent.
             if presentation.mode == .normal, let url = presentation.fileURL { noteRecent(url) }

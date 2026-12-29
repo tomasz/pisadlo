@@ -33,7 +33,7 @@ final class DocumentController: NSDocumentController, DocumentPresenter {
             // the sheet. Without, it is opened afresh: the file may have changed since.
             guard presentation.mode == .wait, open.mode == .normal, !open.isDocumentEdited else {
                 open.showWindows()
-                open.reveal(line: presentation.line, column: presentation.column)
+                open.editor?.reveal(line: presentation.line, column: presentation.column)
                 return open.id
             }
             open.close()
@@ -42,7 +42,7 @@ final class DocumentController: NSDocumentController, DocumentPresenter {
             let document = try TextDocument(presentation, loader: loader, events: session)
             addDocument(document)
             document.makeWindowControllers()
-            document.reveal(line: presentation.line, column: presentation.column)
+            document.editor?.reveal(line: presentation.line, column: presentation.column)
             document.showWindows()
             // Not for wait documents: nobody reopens COMMIT_EDITMSG from Open Recent.
             if activates, presentation.mode == .normal, let url = presentation.fileURL {

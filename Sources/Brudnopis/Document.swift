@@ -16,7 +16,6 @@ final class Document {
     let editor: EditorView
     private(set) var fileURL: URL? { didSet { syncWindow() } }
     private(set) var isEdited = false { didSet { syncWindow() } }
-    private(set) var status: StatusText
     var mode: DocumentMode { didSet { bindWaitKeys() } }
 
     @ObservationIgnored private let loader: DocumentLoader
@@ -34,29 +33,15 @@ final class Document {
         mode = presentation.mode
         self.loader = loader
         savedText = loaded.text
-        editor = EditorView(text: loaded.text, configuration: loaded.configuration, embedsStatusBar: false)
-        status = StatusText(text: loaded.text as NSString, utf16Offset: 0, configuration: loaded.configuration)
+        editor = EditorView(text: loaded.text, configuration: loaded.configuration)
         // Weak: SwiftUI may keep the view a moment longer than the app keeps the document.
         editor.onTextChange = { [weak self] in if self?.isEdited == false { self?.isEdited = true } }
-        editor.onSelectionChange = { [weak self] in self?.updateStatus() }
         editor.onMoveToWindow = { [weak self] in self?.didMoveToWindow() }
         bindWaitKeys()
     }
 
     var configuration: EditorConfiguration { editor.configuration }
     var title: String { fileURL?.lastPathComponent ?? "Untitled" }
-
-    /// Places the insertion point at a 1-based position, as given on the command line.
-    func reveal(line: Int?, column: Int?) {
-        guard let line, let text = editor.textView.textStorage?.mutableString else { return }
-        editor.select(utf16Offset: TextPosition.utf16Offset(in: text, line: line, column: column))
-    }
-
-    private func updateStatus() {
-        guard let text = editor.textView.textStorage?.mutableString else { return }
-        let new = StatusText(text: text, utf16Offset: editor.textView.selectedRange().location, configuration: configuration)
-        if new != status { status = new }
-    }
 
     private func didMoveToWindow() {
         closeObserver.map(NotificationCenter.default.removeObserver)
@@ -101,8 +86,9 @@ final class Document {
     func write(to url: URL? = nil) -> Bool {
         guard let url = url ?? fileURL else { return false }
         do {
-            savedText = try loader.save(editor.text, to: url, configuration: configuration)
-            editor.adopt(savedText: savedText)
+            let text = editor.text
+            try loader.save(text, to: url, configuration: configuration)
+            savedText = text
             fileURL = url
             isEdited = false
             return true

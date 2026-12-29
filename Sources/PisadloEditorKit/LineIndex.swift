@@ -11,7 +11,7 @@ public struct LineIndex: Sendable {
     /// The 1-based number of the line containing `target`.
     public mutating func lineNumber(at target: Int, in text: NSString) -> Int {
         let target = min(max(0, target), text.length)
-        if offset > text.length { invalidate(from: 0) }
+        if offset > text.length { (offset, line) = (0, 1) }
         if target >= offset {
             line += Self.lineBreaks(in: text, range: NSRange(location: offset, length: target - offset))
         } else {
@@ -19,11 +19,6 @@ public struct LineIndex: Sendable {
         }
         offset = target
         return line
-    }
-
-    /// The text changed at `location`: forget an answer that lies after it.
-    public mutating func invalidate(from location: Int) {
-        if location < offset { (offset, line) = (0, 1) }
     }
 
     public static func lineCount(in text: NSString) -> Int {

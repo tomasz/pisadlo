@@ -6,7 +6,6 @@ public final class StatusBarView: NSView {
     public static let height: CGFloat = 22
     private static let margin: CGFloat = 8
 
-    private let theme = Theme.system
     private let lockIcon = NSImageView()
     private let lockLabel = NSTextField(labelWithString: "")
     private let details = NSTextField(labelWithString: "")
@@ -18,14 +17,14 @@ public final class StatusBarView: NSView {
         let y = ((Self.height - labelHeight) / 2).rounded()
 
         lockIcon.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: "Read-only")
-        lockIcon.contentTintColor = theme.secondaryText
+        lockIcon.contentTintColor = .secondaryLabelColor
         lockIcon.symbolConfiguration = .init(pointSize: NSFont.smallSystemFontSize, weight: .regular)
         lockIcon.frame = NSRect(x: Self.margin, y: y, width: 14, height: labelHeight)
         lockIcon.isHidden = true
 
         for label in [lockLabel, details] {
             label.font = font
-            label.textColor = theme.secondaryText
+            label.textColor = .secondaryLabelColor
             label.lineBreakMode = .byTruncatingTail
         }
         lockLabel.frame = NSRect(x: lockIcon.frame.maxX + 4, y: y, width: 0, height: labelHeight)
@@ -57,9 +56,9 @@ public final class StatusBarView: NSView {
 
     public override func draw(_ dirtyRect: NSRect) {
         // Not dirtyRect: since macOS 14 it can reach beyond the bounds, over the text.
-        theme.background.setFill()
+        NSColor.textBackgroundColor.setFill()
         bounds.fill()
-        theme.guide.setFill()
+        NSColor.separatorColor.setFill()
         NSRect(x: 0, y: bounds.maxY - 1, width: bounds.width, height: 1).fill(using: .sourceOver)
     }
 }

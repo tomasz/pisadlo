@@ -163,39 +163,17 @@ private struct Harness {
         #expect(harness.textView.metrics.advance > 0)
     }
 
-    @Test func callbacksReportEditsAndSelection() {
-        let harness = Harness("ab")
-        var edits = 0, selections = 0
+    @Test func editsAreReportedAndRevealMovesTheInsertionPointAndTheStatus() {
+        let harness = Harness("ab\ncd")
+        var edits = 0
         harness.editor.onTextChange = { edits += 1 }
-        harness.editor.onSelectionChange = { selections += 1 }
         harness.textView.insertTab(nil)
         #expect(edits == 1)
-        #expect(selections >= 1)
-        harness.editor.select(utf16Offset: 1)
-        #expect(harness.textView.selectedRange() == NSRange(location: 1, length: 0))
-    }
-
-    @Test func adoptingSavedTextEditsOnlyTheDifferenceAndCanBeUndone() {
-        let harness = Harness("one  \ntwo", selection: 2)
-        harness.editor.adopt(savedText: "one\ntwo\n")
-        #expect(harness.editor.text == "one\ntwo\n")
-        #expect(harness.textView.selectedRange() == NSRange(location: 2, length: 0))
-        harness.textView.undoManager?.undo()
-        #expect(harness.editor.text == "one  \ntwo")
-        #expect(!harness.editor.adopt(savedText: "one  \ntwo"))
-    }
-
-    @Test func adoptingSavedTextKeepsTheSelectionOnItsText() {
-        // "xy" selected, after a line of spaces that the save trims.
-        let harness = Harness("a\n    \nxyz")
-        harness.textView.setSelectedRange(NSRange(location: 7, length: 2))
-        #expect(harness.editor.adopt(savedText: "a\n\nxyz\n"))
-        #expect(harness.textView.selectedRange() == NSRange(location: 3, length: 2))
-        // The insertion point at the very end stays before the added line break; one
-        // in trimmed spaces lands where they were.
-        let end = Harness("a  \nb  ")
-        end.editor.adopt(savedText: "a\nb\n")
-        #expect(end.textView.selectedRange() == NSRange(location: 3, length: 0))
+        harness.editor.reveal(line: 2, column: 2)
+        #expect(harness.textView.selectedRange() == NSRange(location: 4, length: 0))
+        #expect(harness.editor.statusBar.text == "2:2     Spaces: 4     LF")
+        harness.editor.reveal(line: nil, column: 1)
+        #expect(harness.textView.selectedRange() == NSRange(location: 4, length: 0))
     }
 
     @Test func zoomKeepsTheGuideOnTheColumn() {
@@ -218,14 +196,6 @@ private struct Harness {
         let harness = Harness("text")
         #expect(harness.window.firstResponder === harness.textView)
     }
-
-    @Test func aFrontEndWithItsOwnStatusBarGetsNone() {
-        let harness = Harness("text")
-        #expect(harness.editor.statusBar.superview === harness.editor)
-        let bare = EditorView(text: "text", configuration: harness.editor.configuration, embedsStatusBar: false)
-        #expect(bare.statusBar.superview == nil)
-        #expect(bare.textView.enclosingScrollView?.frame == bare.bounds)
-    }
 }
 
 @Suite struct EditorMetricsTests {
@@ -235,17 +205,6 @@ private struct Harness {
         #expect(metrics.guideX(column: 72, textOrigin: 8) == 570)
         #expect(metrics.guideX(column: 50, textOrigin: 8) == 398)
         #expect(metrics.guideX(column: 0, textOrigin: 8) == 8)
-    }
-
-    @Test func tabStopsFollowTheAdvance() {
-        #expect(metrics.tabInterval(tabWidth: 4) == 31.2)
-        #expect(metrics.tabInterval(tabWidth: 0) == 7.8)
-    }
-
-    @Test func gutterFitsTheLargestLineNumber() {
-        #expect(metrics.gutterWidth(lineCount: 1, digitWidth: 7, padding: 6) == 26)
-        #expect(metrics.gutterWidth(lineCount: 99, digitWidth: 7, padding: 6) == 26)
-        #expect(metrics.gutterWidth(lineCount: 12345, digitWidth: 7, padding: 6) == 47)
     }
 }
 
@@ -267,16 +226,7 @@ private struct Harness {
         #expect(index.lineNumber(at: 8, in: text) == 3)
         #expect(index.lineNumber(at: 3, in: text) == 1)
         #expect(index.lineNumber(at: 99, in: text) == 4)
-    }
-
-    @Test func forgetsAnAnswerAfterAnEditBeforeIt() {
-        var index = LineIndex()
-        #expect(index.lineNumber(at: 8, in: "one\ntwo\nthree") == 3)
-        index.invalidate(from: 2)
-        #expect(index.lineNumber(at: 6, in: "onetwo\nthree") == 1)
-        #expect(index.lineNumber(at: 7, in: "onetwo\nthree") == 2)
-        // An edit after the remembered offset leaves it valid.
-        index.invalidate(from: 9)
-        #expect(index.lineNumber(at: 7, in: "onetwo\nthree") == 2)
+        // A remembered offset past the end of a shorter text is forgotten.
+        #expect(index.lineNumber(at: 2, in: "a\nb") == 2)
     }
 }

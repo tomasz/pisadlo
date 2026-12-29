@@ -62,7 +62,7 @@ public struct DocumentLoader: Sendable {
     }
 
     /// Adds a missing final newline, encodes and writes. Returns the text as saved
-    /// (before encoding), so the editor can adopt the added newline.
+    /// (before encoding); the open editor keeps its own.
     @discardableResult
     public func save(_ text: String, to fileURL: URL, configuration: EditorConfiguration) throws -> String {
         let text = SaveTransform.ensuringFinalNewline(text)

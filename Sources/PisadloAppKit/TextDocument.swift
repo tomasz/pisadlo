@@ -53,8 +53,6 @@ final class TextDocument: NSDocument {
         let editor = EditorView(text: initialText ?? "", configuration: configuration)
         initialText = nil
         self.editor = editor
-        editor.onSelectionChange = { [unowned self] in updateStatus() }
-        updateStatus()
         bindWaitKeys()
 
         let window = NSWindow(
@@ -72,18 +70,6 @@ final class TextDocument: NSDocument {
         Self.cascadePoint = window.cascadeTopLeft(from: Self.cascadePoint)
     }
 
-    /// Places the insertion point at a 1-based position, as given on the command line.
-    func reveal(line: Int?, column: Int?) {
-        guard let line, let editor, let text = editor.textView.textStorage?.mutableString else { return }
-        editor.select(utf16Offset: TextPosition.utf16Offset(in: text, line: line, column: column))
-    }
-
-    private func updateStatus() {
-        guard let editor, let text = editor.textView.textStorage?.mutableString else { return }
-        let status = StatusText(text: text, utf16Offset: editor.textView.selectedRange().location, configuration: configuration)
-        editor.statusBar.update(items: [status.position, status.indentation, status.lineEnding], lock: status.lock)
-    }
-
     // MARK: Saving
 
     /// Written in place by `DocumentLoader` instead of NSDocument's write-then-rename, so
@@ -92,18 +78,8 @@ final class TextDocument: NSDocument {
         // NSDocument declares this nonisolated for asynchronous saving, which is not enabled here.
         try MainActor.assumeIsolated {
             guard let editor else { return }
-            guard editor.adopt(savedText: try loader.save(editor.text, to: url, configuration: configuration)) else { return }
-            // The adopted edit counts as a change when its undo group closes, which is
-            // after the save has cleared the change count: clear it once more then.
-            NotificationCenter.default.addObserver(
-                self, selector: #selector(adoptedEditWasCounted), name: .NSUndoManagerDidCloseUndoGroup, object: undoManager
-            )
+            try loader.save(editor.text, to: url, configuration: configuration)
         }
-    }
-
-    @objc private func adoptedEditWasCounted() {
-        NotificationCenter.default.removeObserver(self, name: .NSUndoManagerDidCloseUndoGroup, object: undoManager)
-        if !isClosed { updateChangeCount(.changeCleared) }
     }
 
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
@@ -127,8 +103,6 @@ final class TextDocument: NSDocument {
         guard configuration.readOnly == nil, let fileURL else { return close() }
         save(to: fileURL, ofType: Self.typeName, for: .saveOperation) { [self] error in
             guard error == nil else { return _ = presentError(error!) }
-            // Saved, whatever the edit adopted from the save still has to tell the change count.
-            updateChangeCount(.changeCleared)
             close()
         }
     }

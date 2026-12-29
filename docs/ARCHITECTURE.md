@@ -20,13 +20,13 @@ PisadloAppCore ──► PisadloCore ◄── PisadloEditorKit ──► Pisadl
 | Module | Contains | May import |
 | --- | --- | --- |
 | PisadloWire | Wire protocol messages and codec, the blocking client (`Wire.connect`, `Wire.perform`), CLI argument parser, socket path, exit codes | Swift stdlib, Darwin |
-| PisadloCore | Pure text logic and its ports: document kinds, indent detection and the indent keys (`IndentEngine`), line endings, text codec, `EditorConfiguration`; ports `FileSystem` and `SettingsStore` with their real adapters (`LocalFileSystem`, `UserDefaultsSettingsStore`) | Foundation |
+| PisadloCore | Pure text logic and its ports: document kinds, indent detection and the indent keys (`IndentEngine`), line endings, text codec, `EditorConfiguration`, `StatusText`/`TextPosition`; ports `FileSystem` and `SettingsStore` with their real adapters (`LocalFileSystem`, `UserDefaultsSettingsStore`) | Foundation |
 | PisadloIPC | The app side of the wire protocol: `SocketServer`, `ClientConnection` | Dispatch, Darwin, PisadloWire |
-| PisadloAppCore | Use cases: `SessionCoordinator` (open requests, wait bookkeeping), `DocumentLoader` (load, save, editor configuration resolution), `StatusText`/`TextPosition`. Reaches the UI only through ports | Foundation, Core, Wire |
+| PisadloAppCore | Use cases: `SessionCoordinator` (open requests, wait bookkeeping), `DocumentLoader` (load, save, editor configuration resolution). Reaches the UI only through ports | Foundation, Core, Wire |
 | PisadloTestSupport | In-memory fakes of the Core ports; linked by test targets only | Foundation, Core |
-| PisadloEditorKit | The `NSTextView`-based editor view (gutter, guides, status bar, indent keys) and `Theme`; the AppKit helpers both front ends need: `Activator`, `Benchmark`, and in DEBUG builds `Automation` | AppKit, Core, Wire (percent-encoding, for `Automation`) |
+| PisadloEditorKit | The `NSTextView`-based editor view (gutter, guides, status bar, indent keys); the AppKit helpers both front ends need: `Activator`, `Benchmark`, and in DEBUG builds `Automation` | AppKit, Core, Wire (percent-encoding, for `Automation`) |
 | PisadloAppKit | Pisadło, the AppKit front end: `NSDocument` subclasses, programmatic menu, `main.swift` | AppKit, AppCore, EditorKit, IPC |
-| Brudnopis | Brudnopis, the SwiftUI front end: SwiftUI `App`, `WindowGroup`, commands and status bar around EditorKit's view (`NSViewRepresentable`) | SwiftUI, AppCore, EditorKit, IPC |
+| Brudnopis | Brudnopis, the SwiftUI front end: SwiftUI `App`, `WindowGroup` and commands around EditorKit's view (`NSViewRepresentable`) | SwiftUI, AppCore, EditorKit, IPC |
 | PisadloCLI | The command of either app: `pisadlo`, or `brudnopis` when the file is named so | PisadloWire only |
 
 Rules:
@@ -142,12 +142,12 @@ decide how a close goes or to learn how it went, which wait mode needs.
 | `BrudnopisApp.swift` | `main` (listen, then start SwiftUI), the scene, the application delegate |
 | `AppModel.swift` | composition root and `DocumentPresenter`: the open documents, Open Recent, zoom |
 | `Document.swift` | one open file: owns its `EditorView`, saves through `DocumentLoader`, wait-mode rules |
-| `DocumentWindow.swift` | window content: the editor (`NSViewRepresentable`) over a SwiftUI status bar |
+| `DocumentWindow.swift` | window content: the editor (`NSViewRepresentable`) |
 | `MenuCommands.swift` | Open, Open Recent, Save, Save As, zoom; the other menus are SwiftUI's own |
 
 What is SwiftUI: the app lifecycle, windows and native tabbing (`WindowGroup`),
 window titles, the menus (`Commands`, with the window's document as a focused
-scene value), the status bar, and the question before closing an edited
+scene value), and the question before closing an edited
 document (`dismissalConfirmationDialog`). Where SwiftUI has nothing, the
 smallest piece of AppKit stands in:
 
@@ -371,13 +371,13 @@ The column guides are drawn in `drawBackground`, behind the text, at
 editor font, which also sets the tab stops). The gutter is an `NSRulerView`
 that numbers line starts among the visible line fragments through `LineIndex`,
 which counts from its last answer instead of from the top, and numbers the
-empty last line only when it is on screen. The status bar's position is
-computed only when the bar is shown, by one scan from the top of the text
+empty last line only when it is on screen; an edit makes it count from the top
+again. The editor fills its own status bar (`StatusText`) when the selection
+changes: the position comes from one scan from the top of the text
 (about 0.6 ms per MB); past 10 000 UTF-16 units into a line the column is that
 distance instead of a count of characters. Text is saved in place through
-`NSDocument.writeSafely`, and what a save changed (the added final
-newline) comes back into the view as one undoable edit that keeps the selection
-on its text, does not scroll, and does not leave the document "Edited". New
+`NSDocument.writeSafely`; the final newline a save adds goes to the file only,
+not into the open window. New
 windows are cascaded by hand, since they do not come from a nib.
 
 ## App bundle
@@ -463,7 +463,7 @@ so are the values in the reply.
 | `state <path>` | `edited mode readonly gutter guide sheet selection origin tabs status` of the document showing that file (`origin`: the window's top left corner) |
 | `text <path>` | the editor's text (up to what fits one socket buffer, 8 KB) |
 | `type <path> <text>` | each character as a key event |
-| `key <path> <chord>` | a key: `[cmd+][shift+][alt+]` and `return`, `escape`, `tab`, `backspace`, `plus` or a character |
+| `key <path> <chord>` | a key: `[cmd+][shift+]` and `return`, `escape` or a character |
 | `button <path> <title>` | clicks the button with that title in the sheet on the document's window |
 | `quit` | terminates the app |
 

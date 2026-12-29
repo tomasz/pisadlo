@@ -22,13 +22,4 @@ public struct EditorMetrics: Equatable, Sendable {
     public func guideX(column: Int, textOrigin: CGFloat) -> CGFloat {
         (textOrigin + CGFloat(column) * advance).rounded()
     }
-
-    public func tabInterval(tabWidth: Int) -> CGFloat {
-        CGFloat(max(1, tabWidth)) * advance
-    }
-
-    /// Thickness of a gutter wide enough for `lineCount` (at least two digits).
-    public func gutterWidth(lineCount: Int, digitWidth: CGFloat, padding: CGFloat) -> CGFloat {
-        ceil(CGFloat(max(2, String(max(1, lineCount)).count)) * digitWidth + 2 * padding)
-    }
 }

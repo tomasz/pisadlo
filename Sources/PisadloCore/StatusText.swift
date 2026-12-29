@@ -1,5 +1,4 @@
 import Foundation
-import PisadloCore
 
 /// Conversions between UTF-16 offsets (what a text view's selection is in) and
 /// 1-based line:column positions (what the CLI and the status bar speak).

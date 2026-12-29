@@ -12,7 +12,6 @@ public final class EditorTextView: NSTextView {
 
     var guideColumn: Int?
     var subjectColumn: Int?
-    var guideColor = NSColor.separatorColor
     var metrics = EditorMetrics(advance: 0, lineHeight: 0)
 
     // MARK: Indent keys
@@ -34,12 +33,12 @@ public final class EditorTextView: NSTextView {
     private var content: NSString { textStorage?.mutableString ?? "" }
 
     /// One replacement between `shouldChangeText` and `didChangeText` is one undo step.
-    func apply(_ edit: TextEdit, scrolls: Bool = true) {
+    func apply(_ edit: TextEdit) {
         guard isEditable, shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
         replaceCharacters(in: edit.range, with: edit.replacement)
         didChangeText()
         setSelectedRange(edit.selection)
-        if scrolls { scrollRangeToVisible(edit.selection) }
+        scrollRangeToVisible(edit.selection)
     }
 
     // MARK: Wait-mode keys
@@ -85,7 +84,7 @@ public final class EditorTextView: NSTextView {
         super.drawBackground(in: rect)
         guard guideColumn != nil || subjectColumn != nil else { return }
         let textOrigin = textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0)
-        guideColor.setFill()
+        NSColor.separatorColor.setFill()
         if let guideColumn {
             let x = metrics.guideX(column: guideColumn, textOrigin: textOrigin)
             NSRect(x: x, y: rect.minY, width: 1, height: rect.height).fill(using: .sourceOver)

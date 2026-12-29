@@ -5,7 +5,6 @@ import AppKit
 final class LineNumberGutter: NSRulerView {
     private static let padding: CGFloat = 6
 
-    private let theme = Theme.system
     var font: NSFont { didSet { needsDisplay = true } }
     private var index = LineIndex()
 
@@ -22,17 +21,17 @@ final class LineNumberGutter: NSRulerView {
         fatalError("not used")
     }
 
-    /// The text changed at `location` and now has `lineCount` lines.
-    func textDidChange(at location: Int, lineCount: Int, metrics: EditorMetrics) {
-        index.invalidate(from: location)
+    /// The text changed and now has `lineCount` lines: wide enough for them, at least two digits.
+    func textDidChange(lineCount: Int) {
+        index = LineIndex()
         let digitWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
-        let width = metrics.gutterWidth(lineCount: lineCount, digitWidth: digitWidth, padding: Self.padding)
+        let width = ceil(CGFloat(max(2, String(lineCount).count)) * digitWidth + 2 * Self.padding)
         if width != ruleThickness { ruleThickness = width }
         needsDisplay = true
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        theme.background.setFill()
+        NSColor.textBackgroundColor.setFill()
         dirtyRect.fill()
         drawHashMarksAndLabels(in: dirtyRect)
     }
@@ -43,7 +42,7 @@ final class LineNumberGutter: NSRulerView {
               let container = textView.textContainer,
               let text = textView.textStorage?.mutableString
         else { return }
-        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: theme.secondaryText]
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.secondaryLabelColor]
         let originY = convert(NSPoint(x: 0, y: textView.textContainerOrigin.y), from: textView).y
 
         func draw(_ number: Int, at fragment: NSRect) {

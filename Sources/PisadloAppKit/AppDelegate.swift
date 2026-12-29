@@ -47,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         server.onAutomation = { [documents] fields in
             Automation.run(fields, documentCount: documents.documents.count) { url in
                 guard let document = documents.document(for: url) as? TextDocument, let editor = document.editor else { return nil }
-                return .init(editor: editor, isEdited: document.isDocumentEdited, mode: "\(document.mode)", status: editor.statusBar.text)
+                return .init(editor: editor, isEdited: document.isDocumentEdited, mode: "\(document.mode)")
             }
         }
         #endif

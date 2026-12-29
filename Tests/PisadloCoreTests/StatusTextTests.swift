@@ -1,5 +1,4 @@
 import Foundation
-import PisadloAppCore
 import PisadloCore
 import Testing
 
