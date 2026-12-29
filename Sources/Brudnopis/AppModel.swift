@@ -58,7 +58,9 @@ final class AppModel: DocumentPresenter {
         server.onAutomation = { [unowned self] fields in
             Automation.run(fields, documentCount: documents.count) { url in
                 document(at: url).map { document in
-                    var automated = Automation.Document(editor: document.editor, isEdited: document.isEdited, mode: "\(document.mode)")
+                    var automated = Automation.Document(
+                        editor: document.editor, isEdited: document.isEdited, mode: "\(document.mode)", saveAs: document.saveAs(to:)
+                    )
                     automated.unbuiltMenuItems = ["cmd+s": document.save, "cmd+shift+s": document.saveAs]
                     return automated
                 }

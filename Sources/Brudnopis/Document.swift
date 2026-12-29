@@ -77,8 +77,13 @@ final class Document {
         panel.directoryURL = fileURL?.deletingLastPathComponent()
         panel.beginSheetModal(for: window) { [self] response in
             guard response == .OK, let url = panel.url else { return }
-            write(to: url)
+            saveAs(to: url)
         }
+    }
+
+    func saveAs(to url: URL) {
+        guard write(to: url) else { return }
+        editor.indentation = loader.indentation(of: editor.text, at: url)
     }
 
     /// Saves in place through `DocumentLoader`. A failure is shown and reported as `false`.

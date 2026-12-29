@@ -13,14 +13,18 @@ public enum Automation {
         public var editor: EditorView
         public var isEdited: Bool
         public var mode: String
+        /// What the front end does with the location chosen in the Save As panel, which runs
+        /// in another process where the hook cannot press its button.
+        public var saveAs: (URL) -> Void
         /// What a menu command does, by chord, for commands whose menu items SwiftUI
         /// builds only for a key window; an inactive app (how tests run it) has none.
         public var unbuiltMenuItems: [String: () -> Void] = [:]
 
-        public init(editor: EditorView, isEdited: Bool, mode: String) {
+        public init(editor: EditorView, isEdited: Bool, mode: String, saveAs: @escaping (URL) -> Void) {
             self.editor = editor
             self.isEdited = isEdited
             self.mode = mode
+            self.saveAs = saveAs
         }
     }
 
@@ -66,6 +70,8 @@ public enum Automation {
             }
         case "key":
             guard press(argument, window: window, unbuilt: document.unbuiltMenuItems[argument]) else { return "error unknown%20key" }
+        case "saveas":
+            document.saveAs(URL(fileURLWithPath: argument))
         case "button":
             // A button of the sheet on the window, by title: stands in for the click.
             guard let button = window.attachedSheet?.contentView.flatMap({ Self.button(titled: argument, in: $0) })

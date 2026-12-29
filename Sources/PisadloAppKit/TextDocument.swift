@@ -18,7 +18,9 @@ final class TextDocument: NSDocument {
     override class func isNativeType(_ type: String) -> Bool { true }
 
     let id: DocumentID
-    let configuration: EditorConfiguration
+    private(set) var configuration: EditorConfiguration {
+        didSet { editor?.indentation = configuration.indentation }
+    }
     var mode: DocumentMode { didSet { bindWaitKeys() } }
     private(set) var editor: EditorView?
 
@@ -77,7 +79,12 @@ final class TextDocument: NSDocument {
         // NSDocument declares this nonisolated for asynchronous saving, which is not enabled here.
         try MainActor.assumeIsolated {
             guard let editor else { return }
-            guard editor.adopt(savedText: try loader.save(editor.text, to: url, configuration: configuration)) else { return }
+            let adopted = editor.adopt(savedText: try loader.save(editor.text, to: url, configuration: configuration))
+            // NSDocument sets `fileURL` after this: an untitled document still has none.
+            if saveOperation == .saveAsOperation || fileURL == nil {
+                configuration.indentation = loader.indentation(of: editor.text, at: url)
+            }
+            guard adopted else { return }
             // The adopted edit counts as a change when its undo group closes, which is
             // after the save has cleared the change count: clear it once more then.
             NotificationCenter.default.addObserver(

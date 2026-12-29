@@ -69,6 +69,15 @@ public struct DocumentLoader: Sendable {
         return text
     }
 
+    /// The indentation `load` would give a file with this text at `fileURL`: what a
+    /// document continues with after Save As.
+    public func indentation(of text: String, at fileURL: URL) -> Indentation {
+        indentation(
+            kind: DocumentKind(fileName: fileURL.lastPathComponent), text: text,
+            editorConfig: EditorConfigProperties.resolve(for: fileURL, fileSystem: fileSystem), settings: settingsStore.load()
+        )
+    }
+
     private func document(
         _ decoded: DecodedText, fileURL: URL?, isNew: Bool, readOnly: ReadOnlyReason?
     ) -> LoadedDocument {

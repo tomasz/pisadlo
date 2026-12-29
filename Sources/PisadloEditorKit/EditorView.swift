@@ -7,12 +7,23 @@ import PisadloCore
 public final class EditorView: NSView, NSTextViewDelegate {
     public let textView: EditorTextView
     public let statusBar: StatusBarView
-    public let configuration: EditorConfiguration
+    public private(set) var configuration: EditorConfiguration
     /// The text was edited (typing, paste, undo).
     public var onTextChange: (() -> Void)?
     /// The view arrived in its window: the moment for whatever needs the window itself.
     public var onMoveToWindow: (() -> Void)?
     public var fontSize: Double { didSet { applyFont() } }
+    /// Changes with the document's path (Save As). The text itself is not touched.
+    public var indentation: Indentation {
+        get { configuration.indentation }
+        set {
+            guard newValue != configuration.indentation else { return }
+            configuration.indentation = newValue
+            textView.indentation = newValue
+            applyFont() // the tab stops
+            updateStatus()
+        }
+    }
 
     private let scrollView = NSScrollView()
     // TextKit 1 is assembled by hand, and then nothing else retains the storage.
