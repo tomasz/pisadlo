@@ -40,14 +40,19 @@ struct EndToEnd {
             // UTF-16 with a byte order mark, CRLF, trailing spaces, no final newline.
             let text = try session.file("text.txt", try #require("one  \r\ntwo".data(using: .utf16)))
             let raw = try session.file("data.raw", "one")
-            let cli = try session.cli("--wait", text.path, raw.path)
+            let link = session.directory.appendingPathComponent("link.txt")
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: text)
+            let cli = try session.cli("--wait", link.path, raw.path)
 
-            for file in [text, raw] {
+            for file in [link, raw] {
+                #expect(cli.isRunning)  // until every file of the request is closed
                 _ = try session.opened(file, mode: "wait")
                 try session.type("zażółć ", in: file)
                 try session.key("cmd+return", in: file)
+                try #require(poll { session.state(file) == nil }, "\(file.lastPathComponent) did not close")
             }
             #expect(try session.exitCode(of: cli) == 0)
+            #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == text.path)
             #expect(try Data(contentsOf: text) == "zażółć one\r\ntwo\r\n".data(using: .utf16))
             #expect(try Data(contentsOf: raw) == Data("zażółć one".utf8))
         }
@@ -59,10 +64,14 @@ struct EndToEnd {
             let file = try session.file("notes.txt", "original\n")
             let cli = try session.cli("--wait", file.path)
             _ = try session.opened(file, mode: "wait")
+            // Back to the last Cmd+S, not to what was opened.
+            try session.type("saved ", in: file)
+            try session.key("cmd+s", in: file)
+            try #require(poll { session.state(file)?["edited"] == "0" }, "Cmd+S did not save")
             try session.type("discarded", in: file)
             try session.key(chord, in: file)
             #expect(try session.exitCode(of: cli) == 1)
-            #expect(try String(contentsOf: file, encoding: .utf8) == "original\n")
+            #expect(try String(contentsOf: file, encoding: .utf8) == "saved original\n")
             #expect(session.state(file) == nil)
         }
     }
@@ -91,20 +100,112 @@ struct EndToEnd {
         }
     }
 
+    /// What the user typed is still there, and so is the client, when a save fails.
     @Test(arguments: FrontEnd.all)
-    func waitsForEveryFileOfTheRequest(frontEnd: FrontEnd) throws {
+    func aFailedSaveKeepsTheDocumentAndTheClient(frontEnd: FrontEnd) throws {
         try Session.run(frontEnd) { session in
-            let first = try session.file("first.txt", "1\n")
-            let second = try session.file("second.txt", "2\n")
-            let cli = try session.cli("--wait", first.path, second.path)
-            _ = try session.opened(first, mode: "wait")
-            _ = try session.opened(second, mode: "wait")
-
-            try session.key("cmd+return", in: first)
-            try #require(poll { session.state(first) == nil }, "the first document did not close")
+            let original = Data([0x63, 0x61, 0x66, 0xE9, 0x0A])  // "café" in Latin 1, which has no "ł"
+            let file = try session.file("latin.txt", original)
+            let cli = try session.cli("--wait", file.path)
+            _ = try session.opened(file, mode: "wait")
+            try session.type("ł", in: file)
+            for chord in ["cmd+return", "cmd+s"] {
+                try session.key(chord, in: file)
+                try #require(poll { session.state(file)?["sheet"] == "1" }, "\(chord) did not show the error")
+                try #require(session.automation("button", file.path, "OK") != nil)
+                try #require(poll { session.state(file)?["sheet"] == "0" }, "the sheet did not go away")
+            }
             #expect(cli.isRunning)
-            try session.key("cmd+return", in: second)
+            #expect(session.text(file) == "łcafé\n")
+            #expect(try Data(contentsOf: file) == original)
+            try session.key("cmd+w", in: file)
+            #expect(try session.exitCode(of: cli) == 1)
+            #expect(try Data(contentsOf: file) == original)
+        }
+    }
+
+    /// Finishing means "what I see is what I want", whatever happened to the file meanwhile.
+    @Test(arguments: FrontEnd.all)
+    func finishingWritesAFileThatWasChangedOrDeleted(frontEnd: FrontEnd) throws {
+        try Session.run(frontEnd) { session in
+            let changed = try session.file("changed.txt", "original\n")
+            let deleted = try session.file("deleted.txt", "original\n")
+            let cli = try session.cli("--wait", changed.path, deleted.path)
+            for file in [changed, deleted] {
+                _ = try session.opened(file, mode: "wait")
+                try session.type("typed ", in: file)
+            }
+            try Data("by another program\n".utf8).write(to: changed)
+            try FileManager.default.removeItem(at: deleted)
+            #expect(session.automation("app")?["documents"] == "2")
+            for file in [changed, deleted] { try session.key("cmd+return", in: file) }
             #expect(try session.exitCode(of: cli) == 0)
+            #expect(try String(contentsOf: changed, encoding: .utf8) == "typed original\n")
+            #expect(try String(contentsOf: deleted, encoding: .utf8) == "typed original\n")
+        }
+    }
+
+    @Test(arguments: FrontEnd.all)
+    func finishingAReadOnlyDocumentLeavesTheFileAlone(frontEnd: FrontEnd) throws {
+        try Session.run(frontEnd) { session in
+            // Without a final newline, which a save would add.
+            let locked = try session.file("locked.txt", "locked")
+            try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: locked.path)
+            let binary = try session.file("binary", "a\u{0}b")
+            let cli = try session.cli("--wait", locked.path, binary.path)
+            #expect(try session.opened(locked, mode: "wait")["readonly"] == "unwritable")
+            #expect(try session.opened(binary, mode: "wait")["readonly"] == "binary")
+            for file in [locked, binary] { try session.key("cmd+return", in: file) }
+            #expect(try session.exitCode(of: cli) == 0)
+            #expect(try Data(contentsOf: locked) == Data("locked".utf8))
+            #expect(try Data(contentsOf: binary) == Data("a\u{0}b".utf8))
+        }
+    }
+
+    /// Ctrl-C in the terminal: what was typed stays, and is asked about before it is lost.
+    @Test(arguments: FrontEnd.all)
+    func interruptingTheClientKeepsWhatWasTyped(frontEnd: FrontEnd) throws {
+        try Session.run(frontEnd) { session in
+            let file = try session.file("COMMIT_EDITMSG", "\n")
+            let cli = try session.cli("--wait", file.path)
+            _ = try session.opened(file, mode: "wait")
+            try session.type("Long message", in: file)
+            cli.interrupt()
+            _ = try session.opened(file, mode: "normal")
+            try session.key("cmd+w", in: file)
+            try #require(poll { session.state(file)?["sheet"] == "1" }, "closing did not ask")
+            #expect(session.text(file) == "Long message\n")
+        }
+    }
+
+    /// The client hears of it, and the socket left behind does not stop the next launch.
+    @Test(arguments: FrontEnd.all)
+    func aCrashAbortsTheWaiterAndTheNextOpenLaunchesAgain(frontEnd: FrontEnd) throws {
+        try Session.run(frontEnd) { session in
+            let file = try session.file("notes.txt", "original\n")
+            let cli = try session.cli("--wait", file.path)
+            _ = try session.opened(file, mode: "wait")
+            try session.type("lost", in: file)
+            session.killApp()
+            #expect(try session.exitCode(of: cli) == 1)
+            #expect(try String(contentsOf: file, encoding: .utf8) == "original\n")
+
+            #expect(try session.exitCode(of: session.cli(file.path)) == 0)
+            _ = try session.opened(file, mode: "normal")
+        }
+    }
+
+    @Test(arguments: FrontEnd.all)
+    func simultaneousColdLaunchesShareOneApp(frontEnd: FrontEnd) throws {
+        try Session.run(frontEnd, startApp: false) { session in
+            let files = try ["first.txt", "second.txt", "third.txt"].map { try session.file($0, "x\n") }
+            let clients = try files.map { try session.cli("--wait", $0.path) }
+            for file in files { _ = try session.opened(file, mode: "wait") }
+            #expect(session.automation("app")?["documents"] == "3")
+            for (file, client) in zip(files, clients) {
+                try session.key("cmd+return", in: file)
+                #expect(try session.exitCode(of: client) == 0)
+            }
         }
     }
 

@@ -91,6 +91,18 @@ struct CLITests {
         )])
     }
 
+    /// `link/..` is the parent of what the link points to, as for every other command.
+    @Test func parentDirectoriesAreResolvedAfterSymbolicLinks() async throws {
+        let app = try HeadlessApp(socketPath: scratch.socketPath)
+        let inner = scratch.directory.appendingPathComponent("outer/inner")
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: scratch.directory.appendingPathComponent("link"), withDestinationURL: inner)
+        try Data("right\n".utf8).write(to: scratch.directory.appendingPathComponent("outer/file.txt"))
+
+        #expect(try await runCLI(["link/../file.txt"], scratch: scratch).status == 0)
+        #expect(app.opened.map(\.document.text) == ["right\n"])
+    }
+
     @Test func noArgumentsSendsAnEmptyRequest() async throws {
         let app = try FakeApp(socketPath: scratch.socketPath)
 

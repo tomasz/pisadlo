@@ -47,7 +47,7 @@ public struct DocumentLoader: Sendable {
         }
         guard info.isRegularFile else { throw DocumentError.notAFile(fileURL) }
 
-        let decoded = TextCodec.decode(try fileSystem.read(fileURL))
+        let decoded = decode(try fileSystem.read(fileURL), kind: DocumentKind(fileName: fileURL.lastPathComponent))
         let readOnly: ReadOnlyReason? =
             if decoded.isBinary { .binary }
             else if info.size > TextCodec.largeFileSize { .tooLarge }
@@ -84,14 +84,30 @@ public struct DocumentLoader: Sendable {
         return moved
     }
 
+    /// `git commit -v` puts a diff, in whatever encoding the files have, under a scissors
+    /// line and drops it afterwards. It must not decide the encoding of the message above.
+    private func decode(_ data: Data, kind: DocumentKind) -> DecodedText {
+        let decoded = TextCodec.decode(data)
+        guard kind == .commitMessage, decoded.encoding.encoding == .isoLatin1,
+              let scissors = data.range(of: Data("------------------------ >8 ------------------------".utf8)),
+              String(data: data[..<scissors.lowerBound], encoding: .utf8) != nil
+        else { return decoded }
+        return TextCodec.decode(Data(String(decoding: data, as: UTF8.self).utf8))
+    }
+
     private func document(
         _ decoded: DecodedText, fileURL: URL?, isNew: Bool, readOnly: ReadOnlyReason?
     ) -> LoadedDocument {
         let settings = settingsStore.load()
         let kind = fileURL.map { DocumentKind(fileName: $0.lastPathComponent) } ?? .plainText
-        let editorConfig = fileURL.map { EditorConfigProperties.resolve(for: $0, fileSystem: fileSystem) }
+        var editorConfig = fileURL.map { EditorConfigProperties.resolve(for: $0, fileSystem: fileSystem) }
             ?? EditorConfigProperties()
         let isCommitMessage = kind == .commitMessage
+        if isCommitMessage {
+            // Git's file, not the project's: a byte order mark would end up in the subject.
+            editorConfig.charset = nil
+            editorConfig.endOfLine = nil
+        }
 
         let configuration = EditorConfiguration(
             indentation: indentation(kind: kind, text: decoded.text, editorConfig: editorConfig, settings: settings),

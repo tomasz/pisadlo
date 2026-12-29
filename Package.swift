@@ -45,7 +45,7 @@ let package = Package(
 
         .testTarget(name: "PisadloWireTests", dependencies: ["PisadloWire"]),
         .testTarget(name: "PisadloCoreTests", dependencies: ["PisadloCore", "PisadloTestSupport"]),
-        .testTarget(name: "PisadloIPCTests", dependencies: ["PisadloIPC"]),
+        .testTarget(name: "PisadloIPCTests", dependencies: ["PisadloAppCore", "PisadloCore", "PisadloIPC", "PisadloTestSupport"]),
         .testTarget(name: "PisadloAppCoreTests", dependencies: ["PisadloAppCore", "PisadloTestSupport"]),
         .testTarget(name: "PisadloEditorKitTests", dependencies: ["PisadloEditorKit"]),
         // Drives the built app + CLI; skipped unless PISADLO_E2E is set (see `make e2e`).

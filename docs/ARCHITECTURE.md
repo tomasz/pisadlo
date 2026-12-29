@@ -324,7 +324,11 @@ its resolved `EditorConfiguration`:
 - Existing files are never converted: `end_of_line` and `charset` only apply
   where the file has nothing to preserve. A file that mixes LF and CRLF is not
   normalized: its CRs stay in the text as characters and it is saved as LF, so
-  every line keeps the terminator it had and new lines get LF.
+  every line keeps the terminator it had and new lines get LF. The same goes for a
+  CRLF file with a CR before a CRLF, which would otherwise lose it.
+- A commit message is git's file: `end_of_line` and `charset` never apply to it, and
+  bytes that are not UTF-8 in the diff `git commit -v` appends (git drops it again)
+  are shown as U+FFFD instead of turning the whole message into ISO Latin 1.
 - `FileSystem.write` overwrites in place, so links, permissions and the path git handed out survive.
 - Save As (and the first save of an untitled document) resolves the indentation
   and both save rules again, for the new path, before it writes; if the write fails
@@ -385,14 +389,17 @@ except end-to-end.
   `pisadlo` binary against a `SocketServer` standing in for the app. They never
   use the user's own socket and never launch an app: `PISADLO_SOCKET` and
   `PISADLO_APP` always point into the test's directory. Waiting is done on
-  conditions (`FakeApp.until`), not sleeps.
+  conditions (`FakeApp.until`), not sleeps. `GitTests` runs real git with that
+  binary as its editor against `HeadlessApp`: the app's own socket server,
+  `SessionCoordinator` and `DocumentLoader`, with a function in place of the
+  window. Every kind of file git asks to edit is finished and aborted there.
 - **End-to-end** — `PisadloE2ETests`: both assembled debug bundles, each driven
   through its bundled CLI and the automation hook; every test runs for both
   front ends. Skipped unless `PISADLO_E2E` names an app (`pisadlo`,
   `brudnopis`), which `make e2e-<app>` does after building that app's debug
   bundle; `make e2e` is one after the other. Each test has its own directory in the per-user
   temporary directory, with its files and its socket, and its own app instance
-  (`Session`), which it quits when done (and kills if that fails); tests run one
+  (`Session`), which it kills when done; tests run one
   at a time. The app is started directly, except in the cold-launch test, where
   the CLI starts it. What is covered is the list of tests in
   `PisadloE2ETests.swift`; the real `git commit` there runs with the CLI as

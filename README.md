@@ -93,8 +93,9 @@ Files named `COMMIT_EDITMSG`, `MERGE_MSG`, `TAG_EDITMSG`, `SQUASH_MSG` or
 precedence over detection and settings: `indent_style`, `indent_size`,
 `tab_width`, `trim_trailing_whitespace`, `insert_final_newline` (on unless set
 to `false`), and, only for new or empty files, `end_of_line` (`lf`, `crlf`) and
-`charset` (`utf-8`, `utf-8-bom`, `latin1`, `utf-16le`, `utf-16be`). Whitespace
-is never trimmed in `.diff` and `.patch` files.
+`charset` (`utf-8`, `utf-8-bom`, `latin1`, `utf-16le`, `utf-16be`), neither of
+them for commit messages. Whitespace is never trimmed in `.diff` and `.patch`
+files.
 
 ### Settings
 

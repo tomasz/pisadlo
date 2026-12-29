@@ -39,16 +39,14 @@ final class Session {
 
     init(_ frontEnd: FrontEnd) throws {
         self.frontEnd = frontEnd
-        // The real path: the app is asked about documents by the path it was given,
-        // and the temporary directory is reached through a symlink (/var).
-        let base = try #require(realpath(FileManager.default.temporaryDirectory.path, nil))
-        defer { free(base) }
-        directory = URL(fileURLWithPath: String(cString: base))
+        // Not the real path (/private/var/…): URLs drop /private only while the file exists,
+        // and a document is asked for by its path after its file was deleted, too.
+        directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("pisadlo-e2e-\(UUID().uuidString.prefix(8))")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
     }
 
-    /// Runs `body` with a session and always quits the app afterwards, however it was started.
+    /// Runs `body` with a session and always ends the app afterwards, however it was started.
     static func run(_ frontEnd: FrontEnd, startApp: Bool = true, _ body: (Session) throws -> Void) throws {
         let session = try Session(frontEnd)
         defer { session.stop() }
@@ -64,12 +62,17 @@ final class Session {
     }
 
     private func stop() {
-        let pid = app?.processIdentifier ?? automation("app")?["pid"].flatMap { pid_t($0) }
-        _ = automation("quit")
-        if let pid, !poll(timeout: 5, { self.app.map { !$0.isRunning } ?? (kill(pid, 0) != 0) }) {
-            kill(pid, SIGKILL)
-        }
+        killApp()
         try? FileManager.default.removeItem(at: directory)
+    }
+
+    /// Ends the app without a word, like a crash. Also how every test ends: quitting takes
+    /// longer, and asks if a test left something unsaved. Quitting has tests of its own.
+    func killApp() {
+        guard let pid = app?.processIdentifier ?? automation("app")?["pid"].flatMap({ pid_t($0) }) else { return }
+        kill(pid, SIGKILL)
+        _ = poll(timeout: 5) { self.app.map { !$0.isRunning } ?? (kill(pid, 0) != 0) }
+        app = nil
     }
 
     func file(_ name: String, _ content: Data) throws -> URL {
