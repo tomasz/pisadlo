@@ -23,7 +23,7 @@ final class TextDocument: NSDocument {
     private(set) var editor: EditorView?
 
     private let loader: DocumentLoader
-    private weak var events: (any DocumentEvents)?
+    private weak var events: SessionCoordinator?
     /// Held only until the window is made; after that the text view owns the text.
     private var initialText: String?
     private var isAborted = false
@@ -33,7 +33,7 @@ final class TextDocument: NSDocument {
     /// Where the next window goes, so that it does not exactly cover the one before.
     private static var cascadePoint = NSPoint.zero
 
-    init(_ presentation: DocumentPresentation, loader: DocumentLoader, events: (any DocumentEvents)?) throws {
+    init(_ presentation: DocumentPresentation, loader: DocumentLoader, events: SessionCoordinator?) throws {
         let loaded = try loader.load(presentation.fileURL, viewOnly: presentation.viewOnly)
         id = presentation.id
         mode = presentation.mode

@@ -8,7 +8,6 @@ public final class InMemoryFileSystem: FileSystem {
     private struct State {
         var files: [String: Data] = [:]
         var unwritable: Set<String> = []
-        var special: Set<String> = []
     }
     private let state = Mutex(State())
 
@@ -19,17 +18,12 @@ public final class InMemoryFileSystem: FileSystem {
     public func set(_ data: Data, at path: String) { state.withLock { $0.files[path] = data } }
     /// Marks a file or directory read-only.
     public func makeUnwritable(_ path: String) { state.withLock { _ = $0.unwritable.insert(path) } }
-    /// Makes `path` exist as something that is neither a file nor a directory (a device).
-    public func makeSpecial(_ path: String) { state.withLock { _ = $0.special.insert(path) } }
     public func data(at path: String) -> Data? { state.withLock { $0.files[path] } }
 
     public func info(at url: URL) -> FileInfo? {
         let path = url.path
         return state.withLock { state in
             let isWritable = !state.unwritable.contains(path)
-            if state.special.contains(path) {
-                return FileInfo(size: 0, isRegularFile: false, isWritable: isWritable)
-            }
             if let data = state.files[path] {
                 return FileInfo(size: data.count, isWritable: isWritable)
             }
@@ -53,16 +47,12 @@ public final class InMemoryFileSystem: FileSystem {
 }
 
 /// In-memory `SettingsStore` for unit tests.
-public final class InMemorySettingsStore: SettingsStore {
-    private let settings: Mutex<Settings>
+public struct InMemorySettingsStore: SettingsStore {
+    private let settings: Settings
 
     public init(_ settings: Settings = Settings()) {
-        self.settings = Mutex(settings)
+        self.settings = settings
     }
 
-    public func load() -> Settings { settings.withLock { $0 } }
-
-    public func setFontSize(_ size: Double?) {
-        settings.withLock { $0.fontSize = size ?? Settings().fontSize }
-    }
+    public func load() -> Settings { settings }
 }

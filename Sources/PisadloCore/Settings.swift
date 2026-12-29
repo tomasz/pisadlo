@@ -9,6 +9,4 @@ public struct Settings: Equatable, Sendable {
 /// Port to wherever preferences are stored (UserDefaults in the apps, a fake in tests).
 public protocol SettingsStore: Sendable {
     func load() -> Settings
-    /// Persists the zoom level (Cmd +/−); `nil` removes it (Cmd+0), restoring the default.
-    func setFontSize(_ size: Double?)
 }

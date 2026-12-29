@@ -45,7 +45,7 @@ Rules:
   isolated, so it loads the concurrency runtime).
 - Dependencies are passed through initializers. Ports are protocols declared by
   the module that uses them: `FileSystem`, `SettingsStore` (Core);
-  `DocumentPresenter`, `DocumentEvents`, `RequestReplying`, `AppActivating`
+  `DocumentPresenter`, `RequestReplying`, `AppActivating`
   (AppCore). UI and socket adapters live in the front ends and in PisadloIPC;
   the two Foundation-only adapters live next to their ports in PisadloCore.
   Two adapters are shared and adopt their AppCore port in each front end with an
@@ -242,10 +242,9 @@ calls `start(onRequest:onDisconnect:)` and adopts `RequestReplying` on
   both sides, never truncated.
 - Everything runs on the main queue (one read `DispatchSource` per descriptor):
   requests are tiny and are handled on the main thread anyway.
-- `onRequest` gets each complete, valid request with its connection. `onDisconnect`
-  is called when a client goes away after its request was delivered and before
-  `finish()`; the front end passes that to `SessionCoordinator.clientDidDisconnect`.
-  Invalid requests are answered with `error …` without reaching the app.
+- Invalid requests are answered with `error …` without reaching the app. The two
+  callbacks are described at `SocketServer.start`; the front end passes
+  `onDisconnect` to `SessionCoordinator.clientDidDisconnect`.
 
 ### The `pisadlo` command
 
@@ -314,17 +313,9 @@ client disconnects first, its documents stay open and become ordinary documents
 (A document that was already waiting when a second wait request named it is
 reused as it is; both clients hear of its close.)
 
-`SessionCoordinator` keeps these books; the front end owns the documents:
-
-- Every document has a `DocumentID` from `SessionCoordinator.makeDocumentID()`,
-  including those the front end opens itself (Finder, drag and drop).
-- `DocumentPresenter.present` returns the id of the document now showing the
-  file: the offered id for a newly opened one (also when an unedited ordinary
-  document was closed to reopen the file), the existing id when the open
-  document was kept. Two clients waiting for one file are both told when it closes.
-- The front end reports every close with `documentDidClose(id, outcome)`; a file
-  that cannot be opened is a close with `aborted`.
-- `applicationWillTerminate` tells every waiter `aborted` for what is still open.
+`SessionCoordinator` keeps these books; the front end owns the documents. The
+contract between them is in the doc comments of `DocumentPresenter`
+(`Ports.swift`) and of `SessionCoordinator`'s methods.
 
 In the AppKit front end these rules are two methods and two overrides in
 `TextDocument` (`finish`, `abort`; `canClose`, `close`) and one override in
@@ -438,14 +429,10 @@ except end-to-end.
   temporary directory, with its files and its socket, and its own app instance
   (`Session`), which it quits when done (and kills if that fails); tests run one
   at a time. The app is started directly, except in the cold-launch test, where
-  the CLI starts it. Covered: cold launch and warm open with a position; finish
-  (typed text saved with a final newline added; UTF-16 and CRLF kept); abort by Esc and by Cmd+W; clean close; Cmd+S then
-  close; two files in one request; quit while waiting, and a cancelled quit;
-  a wait request for a file that is already open, edited or not; Save As while
-  waiting; window placement; `--view`; and a real
-  `git commit`, aborted and completed, with the CLI as `GIT_EDITOR` and none of
-  the user's git configuration. Waiting is done on conditions (`poll`), with a
-  timeout, never on sleeps.
+  the CLI starts it. What is covered is the list of tests in
+  `PisadloE2ETests.swift`; the real `git commit` there runs with the CLI as
+  `GIT_EDITOR` and none of the user's git configuration. Waiting is done on
+  conditions (`poll`), with a timeout, never on sleeps.
 
 `.github/workflows/ci.yml` runs on GitHub's `xcode-27` runner (macOS 27) with
 Xcode 27.3: one job with `make build` and `make test`, and one job per app with

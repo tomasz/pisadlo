@@ -31,6 +31,8 @@ public struct UserDefaultsSettingsStore: SettingsStore, @unchecked Sendable {
         return settings.sanitized()
     }
 
+    /// Persists the zoom level (Cmd +/−), the only setting the app itself writes;
+    /// `nil` removes it (Cmd+0), restoring the default.
     public func setFontSize(_ size: Double?) {
         if let size {
             defaults.set(size, forKey: "FontSize")

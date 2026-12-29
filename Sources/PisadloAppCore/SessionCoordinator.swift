@@ -6,7 +6,7 @@ import PisadloWire
 /// `--wait`: which client waits for which documents, and what to tell it when
 /// they close. State machine: docs/ARCHITECTURE.md.
 @MainActor
-public final class SessionCoordinator: DocumentEvents {
+public final class SessionCoordinator {
     private struct WaitRequest {
         let reply: any RequestReplying
         /// Open documents of the request → their indexes in the request's file list
@@ -90,6 +90,9 @@ public final class SessionCoordinator: DocumentEvents {
         }
     }
 
+    /// A front end reports that the window is gone. `outcome` is
+    /// `CloseOutcome(aborted:hasUnsavedChanges:)`, or `.aborted` when the file could
+    /// not be opened. Reporting documents nobody waits for is harmless.
     public func documentDidClose(_ id: DocumentID, outcome: CloseOutcome) {
         var completed: [WaitRequest] = []
         waitRequests.removeAll { request in
@@ -106,6 +109,7 @@ public final class SessionCoordinator: DocumentEvents {
         }
     }
 
+    /// The app is quitting; every still-waiting client is told `.aborted`.
     public func applicationWillTerminate() {
         for request in waitRequests {
             for index in request.remaining.values.joined().sorted() {

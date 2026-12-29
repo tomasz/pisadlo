@@ -38,8 +38,11 @@ import Testing
     }
 
     @Test func theFontSizeComesFromSettings() throws {
-        settings.setFontSize(16)
-        #expect(try load("/p/a.txt", "x\n").configuration.fontSize == 16)
+        var settings = Settings()
+        settings.fontSize = 16
+        fileSystem.set(Data("x\n".utf8), at: "/p/a.txt")
+        let loader = DocumentLoader(fileSystem: fileSystem, settingsStore: InMemorySettingsStore(settings))
+        #expect(try loader.load(URL(fileURLWithPath: "/p/a.txt")).configuration.fontSize == 16)
     }
 
     // MARK: Indentation precedence
@@ -109,11 +112,10 @@ import Testing
         #expect(try load("/no/such/dir/new.txt").configuration.readOnly == .unwritable)
     }
 
-    @Test func directoriesAndDevicesAreRefused() throws {
+    /// Devices are told from files by `LocalFileSystem`; see `LocalFileSystemTests`.
+    @Test func directoriesAreRefused() throws {
         fileSystem.set(Data(), at: "/p/dir/file")
-        fileSystem.makeSpecial("/dev/zero")
         #expect(throws: DocumentError.notAFile(URL(fileURLWithPath: "/p/dir"))) { try load("/p/dir") }
-        #expect(throws: DocumentError.notAFile(URL(fileURLWithPath: "/dev/zero"))) { try load("/dev/zero") }
     }
 
     @Test func anUntitledDocumentUsesTheDefaults() throws {

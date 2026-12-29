@@ -66,22 +66,11 @@ public protocol DocumentPresenter: AnyObject {
     /// changes: that one is closed and the file opened afresh, because it may have
     /// changed on disk since (git rewrites its files). Otherwise a document is
     /// opened under `presentation.id`, which is returned. A file that cannot be
-    /// opened is reported like any other close: `documentDidClose(id, .aborted)`.
+    /// opened is reported like any other close: `SessionCoordinator.documentDidClose(id, .aborted)`.
     @discardableResult
     func present(_ presentation: DocumentPresentation) -> DocumentID
     /// The waiting client went away: the document stays open under ordinary rules.
     func setMode(_ mode: DocumentMode, for id: DocumentID)
-}
-
-/// Port implemented by the use-case layer: how a front end reports what happened
-/// to its documents.
-@MainActor
-public protocol DocumentEvents: AnyObject {
-    /// The window is gone. `outcome` is `CloseOutcome(aborted:hasUnsavedChanges:)`, or
-    /// `.aborted` when the file could not be opened. Reporting documents nobody waits for is harmless.
-    func documentDidClose(_ id: DocumentID, outcome: CloseOutcome)
-    /// The app is quitting; every still-waiting client is told `.aborted`.
-    func applicationWillTerminate()
 }
 
 extension CloseOutcome {

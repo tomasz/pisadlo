@@ -24,7 +24,7 @@ public final class SocketServer {
     private var lockDescriptor: Int32 = -1
     private var acceptSource: (any DispatchSourceRead)?
     private var connections: [ObjectIdentifier: ClientConnection] = [:]
-    private var onRequest: RequestHandler = { _, _ in }
+    fileprivate var onRequest: RequestHandler = { _, _ in }
     private var onDisconnect: DisconnectHandler = { _ in }
     #if DEBUG
     /// End-to-end automation, DEBUG builds only (docs/ARCHITECTURE.md, "Automation hook"):
@@ -128,15 +128,15 @@ public final class SocketServer {
             Wire.prepare(socket: client)
             _ = fcntl(client, F_SETFD, FD_CLOEXEC)
             _ = fcntl(client, F_SETFL, O_NONBLOCK)
-            let connection = ClientConnection(descriptor: client, onRequest: onRequest) { [weak self] connection, dropped in
-                guard let self, connections.removeValue(forKey: ObjectIdentifier(connection)) != nil else { return }
-                if dropped { onDisconnect(connection) }
-            }
+            let connection = ClientConnection(descriptor: client, server: self)
             connections[ObjectIdentifier(connection)] = connection
-            #if DEBUG
-            connection.onAutomation = { [weak self] in self?.onAutomation?($0) ?? "error unavailable" }
-            #endif
         }
+    }
+
+    /// `stop()` empties `connections` first, so the connections it closes notify nobody.
+    fileprivate func connectionEnded(_ connection: ClientConnection, dropped: Bool) {
+        guard connections.removeValue(forKey: ObjectIdentifier(connection)) != nil else { return }
+        if dropped { onDisconnect(connection) }
     }
 }
 
@@ -153,22 +153,13 @@ public final class ClientConnection {
 
     private let descriptor: Int32
     private let source: any DispatchSourceRead
-    private let onRequest: SocketServer.RequestHandler
-    private let onEnd: @MainActor (ClientConnection, _ dropped: Bool) -> Void
+    private weak var server: SocketServer?
     private var state = State.readingRequest
     private var buffer: [UInt8] = []
-    #if DEBUG
-    var onAutomation: (@MainActor ([String]) -> String)?
-    #endif
 
-    init(
-        descriptor: Int32,
-        onRequest: @escaping SocketServer.RequestHandler,
-        onEnd: @escaping @MainActor (ClientConnection, _ dropped: Bool) -> Void
-    ) {
+    fileprivate init(descriptor: Int32, server: SocketServer) {
         self.descriptor = descriptor
-        self.onRequest = onRequest
-        self.onEnd = onEnd
+        self.server = server
         source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: .main)
         source.setEventHandler { [weak self] in
             MainActor.assumeIsolated { self?.readAvailable() }
@@ -195,7 +186,7 @@ public final class ClientConnection {
         guard state != .closed else { return }
         state = .closed
         source.cancel()
-        onEnd(self, dropped)
+        server?.connectionEnded(self, dropped: dropped)
     }
 
     private func readAvailable() {
@@ -224,9 +215,9 @@ public final class ClientConnection {
         buffer = []
         guard let text else { return reject("malformed request: not UTF-8") }
         #if DEBUG
-        if text.hasPrefix("automation\n"), let onAutomation {
-            let command = text.split(separator: "\n").dropFirst().first ?? ""
-            let reply = Array((onAutomation(command.split(separator: " ").compactMap { Wire.percentDecode($0) }) + "\n").utf8)
+        if text.hasPrefix("automation\n"), let server {
+            let fields = (text.split(separator: "\n").dropFirst().first ?? "").split(separator: " ").compactMap { Wire.percentDecode($0) }
+            let reply = Array(((server.onAutomation?(fields) ?? "error unavailable") + "\n").utf8)
             _ = write(descriptor, reply, reply.count)
             return finish()
         }
@@ -234,7 +225,7 @@ public final class ClientConnection {
         do throws(WireError) {
             let request = try OpenRequest(decoding: text)
             state = .replying
-            onRequest(request, self)
+            server?.onRequest(request, self)
         } catch {
             switch error {
             case .unsupportedVersion(let header): reject("unsupported protocol version: \(header)")
