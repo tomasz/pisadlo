@@ -1,15 +1,14 @@
-name: CI
+name: ci
 
 on:
   push:
     branches: [main]
   pull_request:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -17,21 +16,25 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
 
 jobs:
-  # The shared modules, the command and both apps compile; the unit tests pass.
   build:
     # GitHub's macOS 27 image (arm64), the only one with Xcode 27.
     runs-on: xcode-27
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: swift --version
-      - run: make build
-      - run: make test
+      - name: show-swift-version
+        run: swift --version
+      - name: build
+        run: make build
+      - name: test
+        run: make test
 
-  # One job per app, so that one app's failure shows under its own name. Not a
-  # compile failure: e2e-<app> runs swift test, which compiles the whole package.
+  # A compile error in one app fails both: e2e-<app> runs swift test, which compiles the whole package.
   app:
     name: ${{ matrix.app }}
     strategy:
@@ -40,12 +43,15 @@ jobs:
         app: [pisadlo, brudnopis]
     runs-on: xcode-27
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: The app bundle, and what its binaries may link
+      - name: check-bundle
         run: make check-${{ matrix.app }}
-      # Launches the app and opens real windows, in the runner's desktop session.
-      - name: End to end
+      # Opens real windows, so it needs the runner's desktop session.
+      - name: test-e2e
         run: make e2e-${{ matrix.app }}

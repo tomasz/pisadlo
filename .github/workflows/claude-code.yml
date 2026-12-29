@@ -1,0 +1,58 @@
+name: claude-code
+
+on:
+  issue_comment: # zizmor: ignore[dangerous-triggers] text by the owner only
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+  issues:
+    types: [opened, assigned]
+
+permissions: {}
+
+jobs:
+  mention:
+    # Assigning someone else's issue makes the owner the actor, hence the check on its author.
+    if: >-
+      github.actor == github.repository_owner && (
+        contains(github.event.comment.body, '@claude') ||
+        contains(github.event.review.body, '@claude') ||
+        (
+          github.event_name == 'issues' &&
+          github.event.issue.user.login == github.repository_owner &&
+          (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude'))
+        )
+      )
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.issue.number || github.event.pull_request.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The action commits and comments with the Claude app's token, which id-token obtains.
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      issues: read
+      pull-requests: read
+    env:
+      HAS_SECRET: ${{ secrets.ANTHROPIC_API_KEY != '' || secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+    steps:
+      - name: checkout
+        if: env.HAS_SECRET == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The action itself skips pull requests from forks.
+      - name: run-claude
+        if: env.HAS_SECRET == 'true'
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          include_comments_by_actor: ${{ github.repository_owner }},claude[bot],github-actions[bot]
+          use_commit_signing: true
+          claude_args: |
+            --permission-mode acceptEdits
