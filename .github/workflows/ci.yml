@@ -17,25 +17,35 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
 
 jobs:
+  # The shared modules, the command and both apps compile; the unit tests pass.
   build:
-    # GitHub's macOS 27 image (arm64); the package needs the macOS 26 SDK or later.
+    # GitHub's macOS 27 image (arm64), the only one with Xcode 27.
     runs-on: xcode-27
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: swift --version
       - run: make build
       - run: make test
-      - name: The app bundle, and what its binaries may link
-        run: make check
 
-  e2e:
-    # Launches both apps and opens real windows. A hosted runner has a logged-in
-    # desktop session, so this should work, but it is the runner's to give: the
-    # job may fail without failing the workflow.
+  # One job per app, so that one app's failure shows under its own name. Not a
+  # compile failure: e2e-<app> runs swift test, which compiles the whole package.
+  app:
+    name: ${{ matrix.app }}
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [pisadlo, brudnopis]
     runs-on: xcode-27
     timeout-minutes: 20
-    continue-on-error: true
     steps:
-      - uses: actions/checkout@v7
-      - run: make e2e
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The app bundle, and what its binaries may link
+        run: make check-${{ matrix.app }}
+      # Launches the app and opens real windows, in the runner's desktop session.
+      - name: End to end
+        run: make e2e-${{ matrix.app }}
