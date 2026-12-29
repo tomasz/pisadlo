@@ -145,6 +145,28 @@ import Testing
         #expect(single.encoding == TextEncoding())
     }
 
+    /// `git commit --no-status` hands out an empty file.
+    @Test func anEmptyCommitMessageIsNotTheProjectsToFormat() throws {
+        fileSystem.set(Data("[*]\nend_of_line = crlf\ncharset = utf-8-bom\n".utf8), at: "/repo/.editorconfig")
+        let configuration = try load("/repo/.git/COMMIT_EDITMSG", "").configuration
+        #expect(configuration.lineEnding == .lf)
+        #expect(configuration.encoding == TextEncoding())
+    }
+
+    /// `git commit -v` in a project with Latin 1 files: only the diff, which git drops, is not UTF-8.
+    @Test func theDiffInACommitMessageDoesNotDecideItsEncoding() throws {
+        let scissors = "# ------------------------ >8 ------------------------\n"
+        let diff = Data("+caf".utf8) + [0xE9, 0x0A]
+        fileSystem.set(Data("Zażółć\n\(scissors)".utf8) + diff, at: "/repo/.git/COMMIT_EDITMSG")
+        let message = try load("/repo/.git/COMMIT_EDITMSG")
+        #expect(message.configuration.encoding == TextEncoding())
+        #expect(message.text == "Zażółć\n\(scissors)+caf\u{FFFD}\n")
+
+        // A message that is not UTF-8 itself (i18n.commitEncoding) keeps every byte.
+        fileSystem.set(Data([0xE9, 0x0A]) + Data(scissors.utf8) + diff, at: "/repo/.git/COMMIT_EDITMSG")
+        #expect(try load("/repo/.git/COMMIT_EDITMSG").configuration.encoding == TextEncoding(encoding: .isoLatin1))
+    }
+
     @Test func saveOptionsDefaultAndFollowEditorConfig() throws {
         var configuration = try load("/p/a.txt", "x\n").configuration
         #expect(!configuration.trimsTrailingWhitespace)
