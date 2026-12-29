@@ -97,13 +97,13 @@ struct CLIResult {
 /// SwiftPM puts executables next to the test bundle.
 let builtCLI = Bundle(for: FakeApp.self).bundleURL.deletingLastPathComponent().appendingPathComponent("pisadlo")
 
-/// The environment of a CLI under test. `PISADLO_APP` always points at a missing
+/// What the environment of a CLI under test has to say. `PISADLO_APP` always points at a missing
 /// bundle unless given, so no test can launch a real app.
 func cliEnvironment(_ scratch: Scratch, socketPath: String? = nil, app: String? = nil) -> [String: String] {
-    ProcessInfo.processInfo.environment.merging([
+    [
         Wire.socketEnvironmentKey: socketPath ?? scratch.socketPath,
         Wire.appEnvironmentKey: app ?? scratch.directory.appendingPathComponent("Missing.app").path,
-    ]) { $1 }
+    ]
 }
 
 /// Runs the built `pisadlo` binary, or a copy of it named `command`.
@@ -122,7 +122,7 @@ func runCLI(
     }
     return try await run(
         executable, arguments, in: scratch.directory,
-        environment: cliEnvironment(scratch, socketPath: socketPath, app: app)
+        environment: ProcessInfo.processInfo.environment.merging(cliEnvironment(scratch, socketPath: socketPath, app: app)) { $1 }
     )
 }
 

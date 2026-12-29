@@ -5,6 +5,8 @@ import PisadloIPC
 import PisadloTestSupport
 import Testing
 
+private let templateName = "pisadlo-git-\(UUID().uuidString.prefix(8))"
+
 /// Real git with the built `pisadlo --wait` as its editor, and the app without its
 /// windows: the real socket, `SessionCoordinator` and `DocumentLoader`. What only
 /// the windows can show is left to the end-to-end tests.
@@ -15,14 +17,14 @@ struct GitTests {
     let app: HeadlessApp
     let repository: URL
 
-    /// Two commits on `main`, one on `side`, and a staged file. The path has a space and
-    /// non-ASCII letters, and the project's .editorconfig is as hostile to git's files as
-    /// one can be: nothing in it may change what git gets back.
-    init() async throws {
-        scratch = try Scratch()
-        app = try HeadlessApp(socketPath: scratch.socketPath)
-        repository = scratch.directory.appendingPathComponent("zażółć repo")
-        try FileManager.default.createDirectory(at: repository, withIntermediateDirectories: false)
+    /// Two commits on `main`, one on `side`, four on `rebased`, and a staged file. The path has
+    /// a space and non-ASCII letters, and the project's .editorconfig is as hostile to git's
+    /// files as one can be: nothing in it may change what git gets back.
+    /// Made once, by some twenty processes, and copied for every test.
+    private static let template = Task {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(templateName)
+        atexit { try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appendingPathComponent(templateName)) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         try Data("""
             root = true
             [*]
@@ -30,27 +32,45 @@ struct GitTests {
             end_of_line = crlf
             trim_trailing_whitespace = true
 
-            """.utf8).write(to: repository.appendingPathComponent(".editorconfig"))
-        let setup = try await sh("""
-            git init -q && git symbolic-ref HEAD refs/heads/main && echo .editorconfig >> .git/info/exclude &&
+            """.utf8).write(to: directory.appendingPathComponent(".editorconfig"))
+        let setup = try await GitTests.sh("""
+            git init -q && git symbolic-ref HEAD refs/heads/rebased && echo .editorconfig >> .git/info/exclude &&
+            for name in one two three four; do echo $name > $name && git add $name && git commit -qm $name || exit 1; done &&
+            git checkout -q --orphan main && git rm -qrf . &&
             echo one > a.txt && git add a.txt && git commit -qm One &&
             git checkout -qb side && echo side > b.txt && git add b.txt && git commit -qm Side &&
             git checkout -q main && echo two >> a.txt && git commit -qam Two &&
             echo three > c.txt && git add c.txt
-            """)
+            """, in: directory, environment: [:])
         try #require(setup.status == 0, "\(setup.errors)")
+        return directory
     }
 
-    /// Runs a shell script in the repository, with nothing of the user's git setup.
-    func sh(_ script: String, in directory: URL? = nil) async throws -> CLIResult {
-        var environment = cliEnvironment(scratch).filter { !$0.key.hasPrefix("GIT_") }
-        environment.merge([
+    init() async throws {
+        scratch = try Scratch()
+        app = try HeadlessApp(socketPath: scratch.socketPath)
+        repository = scratch.directory.appendingPathComponent("zażółć repo")
+        try FileManager.default.copyItem(at: try await Self.template.value, to: repository)
+    }
+
+    /// Runs a shell script with nothing of the user's git setup.
+    private static func sh(_ script: String, in directory: URL, environment: [String: String]) async throws -> CLIResult {
+        let inherited = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("GIT_") }
+        let git = [
             "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
             "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
             "GIT_EDITOR": "'\(builtCLI.path)' --wait",
-        ]) { $1 }
-        return try await run(URL(fileURLWithPath: "/bin/sh"), ["-c", script], in: directory ?? repository, environment: environment)
+        ]
+        return try await run(
+            URL(fileURLWithPath: "/bin/sh"), ["-c", script], in: directory,
+            environment: inherited.merging(git) { $1 }.merging(environment) { $1 }
+        )
+    }
+
+    /// The same, in the repository and with this test's app.
+    func sh(_ script: String, in directory: URL? = nil) async throws -> CLIResult {
+        try await Self.sh(script, in: directory ?? repository, environment: cliEnvironment(scratch))
     }
 
     // MARK: One message
@@ -112,14 +132,10 @@ struct GitTests {
 
     // MARK: Interactive rebase
 
-    /// Four commits, `one` … `four`, on a branch of their own. The todo list becomes
+    /// Four commits, `one` … `four`. The todo list becomes
     /// pick, reword, squash, reword: three more editor calls, all for the same path.
     private func prepareRebase() async throws {
-        let setup = try await sh("""
-            git reset -q --hard && git checkout -q --orphan rebased && git rm -qrf . &&
-            for name in one two three four; do echo $name > $name && git add $name && git commit -qm $name || exit 1; done
-            """)
-        try #require(setup.status == 0, "\(setup.errors)")
+        try #require(try await sh("git reset -q --hard && git checkout -q rebased").status == 0)
         app.edits = [
             { todo in
                 var lines = todo.components(separatedBy: "\n")
