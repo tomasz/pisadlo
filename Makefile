@@ -1,11 +1,12 @@
 # make pisadlo | brudnopis     release bundle in build/ (Pisadło.app, Brudnopis.app)
 # make <app> CONFIG=debug       debug bundle in build/debug/ (with the automation hook, for e2e)
-# make check | bench | e2e      both apps; check-<app>, bench-<app>, e2e-<app> for one
+# make check | e2e              both apps; check-<app>, e2e-<app> for one
+# make bench                    compares speed with a baseline commit: BASE=<commit> ROUNDS=<n>
 # make install-<app>            into $(PREFIX), its command into $(BINDIR); uninstall-<app>
 CONFIG ?= release
 PREFIX ?= /Applications
 BINDIR ?= /usr/local/bin
-RUNS ?= 20
+ROUNDS ?= 20
 
 # The two apps. Per app: the bundle's name, its SwiftPM product, and the executable's
 # name in the bundle. The make target is also the command's name and the last part of
@@ -26,7 +27,7 @@ bundle = $(OUT)/$(name-$*).app
 # `Pisadlo` would be one name on a case-insensitive volume.
 cli = Contents/Helpers/$*
 
-.PHONY: build test check no-swiftui bench e2e clean $(APPS) $(foreach t,check bench e2e install uninstall,$(APPS:%=$t-%))
+.PHONY: build test check no-swiftui bench e2e clean $(APPS) $(foreach t,check e2e install uninstall,$(APPS:%=$t-%))
 
 build:
 	swift build -c release
@@ -69,11 +70,9 @@ $(APPS:%=uninstall-%): uninstall-%:
 	rm -rf "$(PREFIX)/$(name-$*).app"
 	rm -f "$(BINDIR)/$*"
 
-# Process start to first window on screen; the windows appear without taking focus.
-bench: $(APPS:%=bench-%)
-$(APPS:%=bench-%): bench-%: %
-	@echo "$(name-$*):"
-	@Support/bench.sh "$(bundle)/Contents/MacOS/$(executable-$*)" $(RUNS)
+# Opens real windows, which take focus: leave the machine alone while it runs.
+bench: $(APPS)
+	Support/bench/compare.sh $(ROUNDS) $(BASE)
 
 # Drives the debug bundle (it has the automation hook) through its real CLI.
 e2e: $(APPS:%=e2e-%)

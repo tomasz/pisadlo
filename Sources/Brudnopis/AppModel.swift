@@ -14,7 +14,7 @@ final class AppModel: DocumentPresenter {
     static let shared = AppModel()
 
     private(set) var documents: [Document] = []
-    /// The CLI started the app, or it runs as a benchmark: no untitled window at launch.
+    /// The CLI started the app and its request follows: no untitled window at launch.
     let opensUntitledAtLaunch: Bool
 
     @ObservationIgnored private let settingsStore = UserDefaultsSettingsStore()
@@ -34,14 +34,13 @@ final class AppModel: DocumentPresenter {
     @ObservationIgnored private var unopened: [DocumentID] = []
 
     private init() {
-        var activates = Benchmark.file == nil
+        var activates = true
         #if DEBUG
         if getenv("PISADLO_BACKGROUND") != nil { activates = false }
         #endif
         self.activates = activates
         loader = DocumentLoader(fileSystem: LocalFileSystem(), settingsStore: settingsStore)
-        opensUntitledAtLaunch = Benchmark.file == nil
-            && !UserDefaults.standard.bool(forKey: String(Wire.launchedByCLIArgument.dropFirst()))
+        opensUntitledAtLaunch = !UserDefaults.standard.bool(forKey: String(Wire.launchedByCLIArgument.dropFirst()))
     }
 
     /// Called before SwiftUI creates `NSApplication`, like the AppKit front end does.
@@ -67,13 +66,6 @@ final class AppModel: DocumentPresenter {
             }
         }
         #endif
-    }
-
-    func didFinishLaunching() {
-        if let file = Benchmark.file {
-            open(file.isEmpty ? nil : URL(fileURLWithPath: file))
-            Benchmark.reportFirstWindow()
-        }
     }
 
     func willTerminate() {
@@ -115,8 +107,8 @@ final class AppModel: DocumentPresenter {
 
     // MARK: The front end's own ways of opening and closing
 
-    /// Finder, Open…, the benchmark; `nil` is a new untitled document.
-    func open(_ url: URL?) {
+    /// Finder, Open….
+    func open(_ url: URL) {
         present(DocumentPresentation(id: coordinator.makeDocumentID(), fileURL: url))
     }
 
