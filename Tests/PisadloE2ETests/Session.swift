@@ -39,11 +39,9 @@ final class Session {
 
     init(_ frontEnd: FrontEnd) throws {
         self.frontEnd = frontEnd
-        // The real path: the app is asked about documents by the path it was given,
-        // and the temporary directory is reached through a symlink (/var).
-        let base = try #require(realpath(FileManager.default.temporaryDirectory.path, nil))
-        defer { free(base) }
-        directory = URL(fileURLWithPath: String(cString: base))
+        // Not the real path (/private/var/…): URLs drop /private only while the file exists,
+        // and a document is asked for by its path after its file was deleted, too.
+        directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("pisadlo-e2e-\(UUID().uuidString.prefix(8))")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
     }

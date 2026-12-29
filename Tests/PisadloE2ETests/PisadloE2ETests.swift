@@ -137,6 +137,7 @@ struct EndToEnd {
             }
             try Data("by another program\n".utf8).write(to: changed)
             try FileManager.default.removeItem(at: deleted)
+            #expect(session.automation("app")?["documents"] == "2")
             for file in [changed, deleted] { try session.key("cmd+return", in: file) }
             #expect(try session.exitCode(of: cli) == 0)
             #expect(try String(contentsOf: changed, encoding: .utf8) == "typed original\n")
