@@ -1,21 +1,32 @@
-# make app                 release bundle in build/Pisadło.app
-# make app CONFIG=debug    debug bundle in build/debug/ (with the automation hook, for e2e)
-# make app-swiftui          the comparison front end, build/Pisadło SwiftUI.app
+# make pisadlo | brudnopis     release bundle in build/ (Pisadło.app, Brudnopis.app)
+# make <app> CONFIG=debug       debug bundle in build/debug/ (with the automation hook, for e2e)
+# make check | bench | e2e      both apps; check-<app>, bench-<app>, e2e-<app> for one
+# make install-<app>            into $(PREFIX), its command into $(BINDIR); uninstall-<app>
 CONFIG ?= release
 PREFIX ?= /Applications
 BINDIR ?= /usr/local/bin
 RUNS ?= 20
 
-NAME := Pisadło
+# The two apps. Per app: the bundle's name, its SwiftPM product, and the executable's
+# name in the bundle. The make target is also the command's name and the last part of
+# the bundle id; everything else is shared.
+APPS := pisadlo brudnopis
+name-pisadlo := Pisadło
+product-pisadlo := PisadloAppKit
+executable-pisadlo := Pisadlo
+name-brudnopis := Brudnopis
+product-brudnopis := Brudnopis
+executable-brudnopis := Brudnopis
+
 OUT := build$(if $(filter debug,$(CONFIG)),/debug)
-APP := $(OUT)/$(NAME).app
-SWIFTUI_APP := $(OUT)/$(NAME) SwiftUI.app
+VERSION := $(shell sed -n 's/.*productVersion = "\(.*\)"/\1/p' Sources/PisadloWire/Wire.swift)
+# In the rules below $* is the app.
+bundle = $(OUT)/$(name-$*).app
 # The CLI's stable place in the bundle. Not Contents/MacOS: `pisadlo` and the app's
 # `Pisadlo` would be one name on a case-insensitive volume.
-CLI := Contents/Helpers/pisadlo
-VERSION := $(shell sed -n 's/.*productVersion = "\(.*\)"/\1/p' Sources/PisadloWire/Wire.swift)
+cli = Contents/Helpers/$*
 
-.PHONY: build test app app-swiftui check install uninstall bench e2e clean
+.PHONY: build test check no-swiftui bench e2e clean $(APPS) $(foreach t,check bench e2e install uninstall,$(APPS:%=$t-%))
 
 build:
 	swift build -c release
@@ -23,57 +34,52 @@ build:
 test:
 	swift test
 
-# $(call bundle,<bundle>,<product>,<executable>,<name>,<bundle id>)
-define bundle
-	swift build -c $(CONFIG) --product $(2)
+# One CLI product, copied under the app's name: it serves the app it is named after.
+$(APPS): %:
+	swift build -c $(CONFIG) --product $(product-$*)
 	swift build -c $(CONFIG) --product pisadlo
-	rm -rf "$(1)"
-	mkdir -p "$(1)/Contents/MacOS" "$(1)/Contents/Helpers"
+	rm -rf "$(bundle)"
+	mkdir -p "$(bundle)/Contents/MacOS" "$(bundle)/Contents/Helpers"
 	bin=$$(swift build -c $(CONFIG) --show-bin-path) && \
-		cp "$$bin/$(2)" "$(1)/Contents/MacOS/$(3)" && \
-		cp "$$bin/pisadlo" "$(1)/$(CLI)"
-	sed -e 's/@VERSION@/$(VERSION)/' -e 's/@NAME@/$(4)/' -e 's/@ID@/$(5)/' -e 's/@EXECUTABLE@/$(3)/' \
-		Support/Info.plist > "$(1)/Contents/Info.plist"
-	codesign --force --sign - "$(1)/$(CLI)"
-	codesign --force --sign - "$(1)"
-endef
-
-app:
-	$(call bundle,$(APP),PisadloAppKit,Pisadlo,$(NAME),io.cudz.pisadlo)
-
-# The comparison front end. Its bundled CLI reaches it with PISADLO_SOCKET set to
-# the app's own socket (docs/ARCHITECTURE.md, "SwiftUI front end").
-app-swiftui:
-	$(call bundle,$(SWIFTUI_APP),PisadloSwiftUI,PisadloSwiftUI,$(NAME) SwiftUI,io.cudz.pisadlo.swiftui)
+		cp "$$bin/$(product-$*)" "$(bundle)/Contents/MacOS/$(executable-$*)" && \
+		cp "$$bin/pisadlo" "$(bundle)/$(cli)"
+	sed -e 's/@VERSION@/$(VERSION)/' -e 's/@NAME@/$(name-$*)/' -e 's/@ID@/io.cudz.$*/' \
+		-e 's/@EXECUTABLE@/$(executable-$*)/' Support/Info.plist > "$(bundle)/Contents/Info.plist"
+	codesign --force --sign - "$(bundle)/$(cli)"
+	codesign --force --sign - "$(bundle)"
 
 # The link rules of docs/ARCHITECTURE.md: the command loads nothing but libSystem and
-# the Swift runtime, the shipped app no SwiftUI. An otool that fails fails the check.
-check: app
-	@libs=$$(otool -L "$(APP)/$(CLI)" | tail -n +2) && \
+# the Swift runtime, Pisadło no SwiftUI. An otool that fails fails the check.
+check: $(APPS:%=check-%)
+$(APPS:%=check-%): check-%: %
+	@libs=$$(otool -L "$(bundle)/$(cli)" | tail -n +2) && \
 		! echo "$$libs" | grep -Ev 'libSystem|libswiftCore|libswift_Builtin_float'
-	@libs=$$(otool -L "$(APP)/Contents/MacOS/Pisadlo") && ! echo "$$libs" | grep SwiftUI
+check-pisadlo: no-swiftui
+no-swiftui: pisadlo
+	@libs=$$(otool -L "$(OUT)/$(name-pisadlo).app/Contents/MacOS/$(executable-pisadlo)") && \
+		! echo "$$libs" | grep SwiftUI
 
-install: app
-	rm -rf "$(PREFIX)/$(NAME).app"
-	cp -R "$(APP)" "$(PREFIX)/"
+$(APPS:%=install-%): install-%: %
+	rm -rf "$(PREFIX)/$(name-$*).app"
+	cp -R "$(bundle)" "$(PREFIX)/"
 	mkdir -p "$(BINDIR)"
-	ln -sf "$(PREFIX)/$(NAME).app/$(CLI)" "$(BINDIR)/pisadlo"
+	ln -sf "$(PREFIX)/$(name-$*).app/$(cli)" "$(BINDIR)/$*"
 
-uninstall:
-	rm -rf "$(PREFIX)/$(NAME).app"
-	rm -f "$(BINDIR)/pisadlo"
+$(APPS:%=uninstall-%): uninstall-%:
+	rm -rf "$(PREFIX)/$(name-$*).app"
+	rm -f "$(BINDIR)/$*"
 
 # Process start to first window on screen; the windows appear without taking focus.
-bench: app app-swiftui
-	@echo "AppKit:"
-	@Support/bench.sh "$(APP)/Contents/MacOS/Pisadlo" $(RUNS)
-	@echo "SwiftUI:"
-	@Support/bench.sh "$(SWIFTUI_APP)/Contents/MacOS/PisadloSwiftUI" $(RUNS)
+bench: $(APPS:%=bench-%)
+$(APPS:%=bench-%): bench-%: %
+	@echo "$(name-$*):"
+	@Support/bench.sh "$(bundle)/Contents/MacOS/$(executable-$*)" $(RUNS)
 
-# Drives both debug bundles (they have the automation hook) through the real CLI.
-e2e:
-	$(MAKE) app app-swiftui CONFIG=debug
-	PISADLO_E2E=1 swift test --filter PisadloE2ETests
+# Drives the debug bundle (it has the automation hook) through its real CLI.
+e2e: $(APPS:%=e2e-%)
+$(APPS:%=e2e-%): e2e-%:
+	$(MAKE) $* CONFIG=debug
+	PISADLO_E2E=$* swift test --filter PisadloE2ETests
 
 clean:
 	rm -rf .build build dist

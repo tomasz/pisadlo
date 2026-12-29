@@ -1,5 +1,5 @@
-/// The line-based protocol spoken between the `pisadlo` CLI and the running app
-/// over a per-user unix domain socket. Format and examples: docs/ARCHITECTURE.md.
+/// The line-based protocol spoken between the CLI (`pisadlo`, `brudnopis`) and its
+/// running app over a per-user unix domain socket. Format and examples: docs/ARCHITECTURE.md.
 ///
 /// This module must stay free of Foundation: the CLI links only it, and loading
 /// Foundation costs about 0.9 ms of a 3 ms process start (measured, arm64, macOS 27).
@@ -7,9 +7,10 @@ public enum Wire {
     /// Sent as the first line of every request (`pisadlo 1`); the app rejects other versions.
     public static let version = 1
 
-    /// File name of the socket inside the per-user cache directory
+    /// File name of Pisadło's socket inside the per-user cache directory
     /// (`confstr(_CS_DARWIN_USER_CACHE_DIR)`; why not the temporary one: `socketPath`).
-    public static let socketFileName = "io.cudz.pisadlo.sock"
+    /// Each app's is its bundle id plus `.sock`.
+    public static let socketFileName = bundleIdentifier + ".sock"
 
     /// Environment variable overriding the socket path (tests).
     public static let socketEnvironmentKey = "PISADLO_SOCKET"
@@ -20,8 +21,11 @@ public enum Wire {
     /// Reported by `pisadlo --version`; the app bundle's Info.plist must agree.
     public static let productVersion = "0.1.0"
 
-    /// Bundle id of the shipped (AppKit) app; the CLI's last resort for finding it.
+    /// Bundle id of Pisadło (AppKit); the CLI's last resort for finding the app.
     public static let bundleIdentifier = "io.cudz.pisadlo"
+
+    /// Bundle id of Brudnopis (SwiftUI).
+    public static let brudnopisBundleIdentifier = "io.cudz.brudnopis"
 
     /// Passed (followed by `YES`) to an app the CLI launches, so it lands in the
     /// argument domain of `UserDefaults`: a request follows at once, so the app
@@ -76,7 +80,7 @@ public enum ServerMessage: Equatable, Sendable {
     case failed(message: String)
 }
 
-/// Exit statuses of the `pisadlo` command.
+/// Exit statuses of the command.
 public enum ExitCode: Int32, Sendable {
     case success = 0
     /// A waited document was aborted, or the app went away while waiting. Git aborts on this.

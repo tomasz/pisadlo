@@ -9,13 +9,13 @@ enum Main {
         // Listening comes first, as in the AppKit front end: a CLI that launched the
         // app can connect while SwiftUI is still creating NSApplication.
         AppModel.shared.listen()
-        PisadloSwiftUIApp.main()
+        BrudnopisApp.main()
     }
 }
 
 /// One window per document, keyed by the document's id; native window tabbing comes
-/// with `WindowGroup`. Why not `DocumentGroup`: docs/ARCHITECTURE.md, "SwiftUI front end".
-struct PisadloSwiftUIApp: App {
+/// with `WindowGroup`. Why not `DocumentGroup`: docs/ARCHITECTURE.md, "Brudnopis, the SwiftUI front end".
+struct BrudnopisApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @Environment(\.openWindow) private var openWindow
     private let model = AppModel.shared

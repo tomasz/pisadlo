@@ -7,14 +7,14 @@ Xcode project, no storyboard or xib.
 ## Modules
 
 ```
-PisadloWire ◄── PisadloCLI (executable `pisadlo`)
+PisadloWire ◄── PisadloCLI (executable `pisadlo`, in Brudnopis.app `brudnopis`)
      ▲  ▲
      │  └────────── PisadloIPC ◄──────────────┐
      │                                        │
 PisadloAppCore ──► PisadloCore ◄── PisadloEditorKit ──► PisadloWire
      ▲                                  ▲     │
-     └──────── PisadloAppKit ───────────┘ ◄───┤   (Pisadło.app, shipped)
-     └──────── PisadloSwiftUI ──────────┘ ◄───┘   (Pisadło SwiftUI.app, comparison)
+     └──────── PisadloAppKit ───────────┘ ◄───┤   (Pisadło.app)
+     └──────── Brudnopis ───────────────┘ ◄───┘   (Brudnopis.app)
 ```
 
 | Module | Contains | May import |
@@ -25,17 +25,17 @@ PisadloAppCore ──► PisadloCore ◄── PisadloEditorKit ──► Pisadl
 | PisadloAppCore | Use cases: `SessionCoordinator` (open requests, wait bookkeeping), `DocumentLoader` (load, save, editor configuration resolution), `StatusText`/`TextPosition`. Reaches the UI only through ports | Foundation, Core, Wire |
 | PisadloTestSupport | In-memory fakes of the Core ports; linked by test targets only | Foundation, Core |
 | PisadloEditorKit | The `NSTextView`-based editor view (gutter, guides, status bar, indent keys) and `Theme`; the AppKit helpers both front ends need: `Activator`, `Benchmark`, and in DEBUG builds `Automation` | AppKit, Core, Wire (percent-encoding, for `Automation`) |
-| PisadloAppKit | The shipped front end: `NSDocument` subclasses, programmatic menu, `main.swift` | AppKit, AppCore, EditorKit, IPC |
-| PisadloSwiftUI | The comparison front end: SwiftUI `App`, `WindowGroup`, commands and status bar around EditorKit's view (`NSViewRepresentable`) | SwiftUI, AppCore, EditorKit, IPC |
-| PisadloCLI | The `pisadlo` command | PisadloWire only |
+| PisadloAppKit | Pisadło, the AppKit front end: `NSDocument` subclasses, programmatic menu, `main.swift` | AppKit, AppCore, EditorKit, IPC |
+| Brudnopis | Brudnopis, the SwiftUI front end: SwiftUI `App`, `WindowGroup`, commands and status bar around EditorKit's view (`NSViewRepresentable`) | SwiftUI, AppCore, EditorKit, IPC |
+| PisadloCLI | The command of either app: `pisadlo`, or `brudnopis` when the file is named so | PisadloWire only |
 
 Rules:
 
 - PisadloCore and PisadloAppCore never import AppKit or SwiftUI.
 - Nothing PisadloAppKit links may import SwiftUI.
 - PisadloCLI links only libSystem, libswiftCore and (weakly, the compiler's own
-  doing) libswift_Builtin_float. `make check` runs `otool -L` for both rules,
-  and CI runs `make check`. Loading
+  doing) libswift_Builtin_float. `make check` runs `otool -L` for both rules
+  (the CLI rule on each bundle's copy), and CI runs it for each app. Loading
   Foundation costs about 0.9 ms of a 3 ms process start, which is why the
   protocol and its client live in their own Foundation-free module. The build
   system links Foundation into every executable regardless, so the CLI target
@@ -80,7 +80,7 @@ Everything before the first window is on the critical path; everything else is d
 
 ### Launch time
 
-`make bench` (`Support/bench.sh`) runs each release bundle's executable `RUNS`
+`make bench` (`Support/bench.sh`; `make bench-<app>` for one) runs each release bundle's executable `RUNS`
 times (default 20) per file with `PISADLO_BENCH=<file>`: the app opens the file
 without taking focus, prints the milliseconds from process start (the kernel's
 start time of the process) to the end of the first run-loop turn that leaves a
@@ -94,10 +94,10 @@ numbers on a visible desktop.
 
 | | empty file | commit message | 1 MB, 16k lines |
 | --- | --- | --- | --- |
-| AppKit front end, as shipped | 128 ms | 132 ms | 138 ms |
-| SwiftUI front end | 141 ms | 142 ms | 152 ms |
+| Pisadło (AppKit) | 128 ms | 132 ms | 138 ms |
+| Brudnopis (SwiftUI) | 141 ms | 142 ms | 152 ms |
 
-The SwiftUI front end shows the same editor view 10 to 19 ms later (two runs of
+Brudnopis shows the same editor view 10 to 19 ms later (two runs of
 `make bench`; 8 to 13 %): that is what loading SwiftUI and building the scene,
 the hosting view and the menus cost on top of the AppKit launch both share. Its
 executable is about 940 KB.
@@ -120,17 +120,16 @@ Decisions, each measured against the same build:
 | LTO (`-lto=llvm-thin`, `llvm-full`) | does not link: SwiftPM's per-module object link fails | No |
 | `-dead_strip` | already passed by SwiftPM for release; adding it changes nothing | Nothing to add |
 
-The release executable is about 790 KB and links no SwiftUI.
+Pisadło's release executable is about 790 KB and links no SwiftUI.
 
-## SwiftUI front end
+## Brudnopis, the SwiftUI front end
 
-`Pisadło SwiftUI.app` (`make app-swiftui`, bundle id `io.cudz.pisadlo.swiftui`)
-is the same program behind a SwiftUI shell, kept to compare the two toolkits.
-It uses the same ports, the same `DocumentLoader` and the same `EditorView`,
-and listens on its own default socket (`io.cudz.pisadlo.swiftui.sock` in the
-per-user cache directory), so both apps can run side by side. `pisadlo`
-talks to it when `PISADLO_SOCKET` names that socket (and `PISADLO_APP` the
-bundle, to launch it).
+`Brudnopis.app` (`make brudnopis`, bundle id `io.cudz.brudnopis`) is the same
+program behind a SwiftUI shell. It uses the same ports, the same
+`DocumentLoader` and the same `EditorView`. What is its own: the bundle id, and
+with it the `UserDefaults` domain; its default socket (`io.cudz.brudnopis.sock`
+in the per-user cache directory), so both apps can run side by side; and its
+command, `brudnopis`.
 
 Shape: `WindowGroup(for: Int.self)`, one window per document id, with its own
 document model. `DocumentGroup` was ruled out: its document is created from a
@@ -140,7 +139,7 @@ decide how a close goes or to learn how it went, which wait mode needs.
 
 | File | What it is |
 | --- | --- |
-| `PisadloSwiftUIApp.swift` | `main` (listen, then start SwiftUI), the scene, the application delegate |
+| `BrudnopisApp.swift` | `main` (listen, then start SwiftUI), the scene, the application delegate |
 | `AppModel.swift` | composition root and `DocumentPresenter`: the open documents, Open Recent, zoom |
 | `Document.swift` | one open file: owns its `EditorView`, saves through `DocumentLoader`, wait-mode rules |
 | `DocumentWindow.swift` | window content: the editor (`NSViewRepresentable`) over a SwiftUI status bar |
@@ -192,8 +191,8 @@ with unsaved changes).
 
 One request per connection, over a `SOCK_STREAM` unix socket at
 `$PISADLO_SOCKET`, or else `io.cudz.pisadlo.sock` in the per-user cache
-directory (`confstr(_CS_DARWIN_USER_CACHE_DIR)`; the SwiftUI front end's default
-is `io.cudz.pisadlo.swiftui.sock` there). Lines are UTF-8 and end with
+directory (`confstr(_CS_DARWIN_USER_CACHE_DIR)`; Brudnopis's default
+is `io.cudz.brudnopis.sock` there). Lines are UTF-8 and end with
 `\n`; fields are separated by one space; paths and messages are percent-encoded
 (every byte outside `A-Za-z0-9-._~/`), so they contain no spaces or newlines.
 `0` stands for an absent line or column.
@@ -249,6 +248,12 @@ calls `start(onRequest:onDisconnect:)` and adopts `RequestReplying` on
   Invalid requests are answered with `error …` without reaching the app.
 
 ### The `pisadlo` command
+
+One target and one product, `pisadlo`. Each bundle gets a copy under its own
+command name, and the copy goes by the name of the file it really is (the real
+path of the executable, so through any symlink): named `brudnopis` it uses
+Brudnopis's socket, bundle id and name in messages, under any other name
+Pisadło's (`isBrudnopis` in `Launch.swift`).
 
 1. Parse the arguments; make every path absolute against the working directory
    (`.`, `..` and symlinks are left for the app to resolve).
@@ -395,15 +400,22 @@ windows are cascaded by hand, since they do not come from a nib.
 
 ## App bundle
 
-`make app` assembles `build/Pisadło.app` from the SwiftPM release build and signs
-it ad hoc (`make app CONFIG=debug` gives `build/debug/Pisadło.app`, with the
-automation hook). `make app-swiftui` does the same for `Pisadło SwiftUI.app`
-(executable `PisadloSwiftUI`) from the same `Support/Info.plist` template:
+`make pisadlo` assembles `build/Pisadło.app` from the SwiftPM release build and
+signs it ad hoc (`make pisadlo CONFIG=debug` gives `build/debug/Pisadło.app`,
+with the automation hook); `make brudnopis` does the same for `Brudnopis.app`.
+Each builds only its own app product and the CLI, never the other app. One set
+of rules in the Makefile serves both, from a three-line table per app (bundle
+name, SwiftPM product, executable name) and the one `Support/Info.plist`
+template; `check-<app>`, `bench-<app>`, `e2e-<app>`, `install-<app>` and
+`uninstall-<app>` are the same rules per app.
 
 ```
-Pisadło.app/Contents/Info.plist          from Support/Info.plist, version from Wire.productVersion
+Pisadło.app/Contents/Info.plist          from Support/Info.plist: name, id io.cudz.pisadlo, version from Wire.productVersion
                      MacOS/Pisadlo       the PisadloAppKit product, renamed
-                     Helpers/pisadlo     the CLI; `make install` links it into BINDIR
+                     Helpers/pisadlo     the CLI; `make install-pisadlo` links it into BINDIR
+Brudnopis.app/Contents/Info.plist        the same template, id io.cudz.brudnopis
+                       MacOS/Brudnopis   the Brudnopis product
+                       Helpers/brudnopis the same CLI, renamed; `make install-brudnopis` links it
 ```
 
 The CLI is not in `MacOS` because `pisadlo` and `Pisadlo` are one name on a
@@ -429,8 +441,9 @@ except end-to-end.
   conditions (`FakeApp.until`), not sleeps.
 - **End-to-end** — `PisadloE2ETests`: both assembled debug bundles, each driven
   through its bundled CLI and the automation hook; every test runs for both
-  front ends. Skipped unless `PISADLO_E2E` is set, which `make e2e` does after
-  building the bundles. Each test has its own directory in the per-user
+  front ends. Skipped unless `PISADLO_E2E` names an app (`pisadlo`,
+  `brudnopis`), which `make e2e-<app>` does after building that app's debug
+  bundle; `make e2e` is one after the other. Each test has its own directory in the per-user
   temporary directory, with its files and its socket, and its own app instance
   (`Session`), which it quits when done (and kills if that fails); tests run one
   at a time. The app is started directly, except in the cold-launch test, where
@@ -444,10 +457,9 @@ except end-to-end.
   the user's git configuration. Waiting is done on conditions (`poll`), with a
   timeout, never on sleeps.
 
-`.github/workflows/ci.yml` runs `make build`, `make test` and `make check` on
-GitHub's `xcode-27` runner (macOS 27) with Xcode 27.3, and `make e2e` as a
-second job that may fail without failing the workflow, since it needs a
-session that can show windows.
+`.github/workflows/ci.yml` runs on GitHub's `xcode-27` runner (macOS 27) with
+Xcode 27.3: one job with `make build` and `make test`, and one job per app with
+`make check-<app>` and `make e2e-<app>`. All of them must pass.
 
 ### Automation hook
 

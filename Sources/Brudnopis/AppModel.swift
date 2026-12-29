@@ -12,7 +12,7 @@ import SwiftUI
 @Observable
 final class AppModel: DocumentPresenter {
     static let shared = AppModel()
-    static let appName = "Pisadło SwiftUI"
+    static let appName = "Brudnopis"
 
     private(set) var documents: [Document] = []
     private(set) var recentURLs: [URL] = []
@@ -23,7 +23,7 @@ final class AppModel: DocumentPresenter {
     @ObservationIgnored private let loader: DocumentLoader
     @ObservationIgnored private lazy var coordinator = SessionCoordinator(presenter: self, activator: Activator())
     // Its own default socket, so both front ends can run side by side.
-    @ObservationIgnored private let server = SocketServer(path: Wire.socketPath(fileName: "io.cudz.pisadlo.swiftui.sock"))
+    @ObservationIgnored private let server = SocketServer(path: Wire.socketPath(fileName: Wire.brudnopisBundleIdentifier + ".sock"))
     @ObservationIgnored private let activates: Bool
     /// Windows can only be opened through SwiftUI's environment action, which exists
     /// once the `App` body has run; requests that arrive earlier wait here.
@@ -54,7 +54,7 @@ final class AppModel: DocumentPresenter {
                 onDisconnect: { [coordinator] connection in coordinator.clientDidDisconnect(connection) }
             )
         } catch {
-            NSLog("pisadlo: not listening on %@: %@", server.path, String(describing: error))
+            NSLog("brudnopis: not listening on %@: %@", server.path, String(describing: error))
         }
         #if DEBUG
         server.onAutomation = { [unowned self] fields in
@@ -137,7 +137,7 @@ final class AppModel: DocumentPresenter {
         do {
             try add(DocumentPresentation(id: id, fileURL: nil))
         } catch {
-            NSLog("pisadlo: no untitled document: %@", String(describing: error))
+            NSLog("brudnopis: no untitled document: %@", String(describing: error))
         }
         return id
     }

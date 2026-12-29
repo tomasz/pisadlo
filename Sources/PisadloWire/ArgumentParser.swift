@@ -1,11 +1,13 @@
 extension CLICommand {
-    public static let usage = """
-        usage: pisadlo [-w|--wait] [--view] [+LINE[:COL]] FILE[:LINE[:COL]] ...
-          -w, --wait   wait until the files are closed (for git: core.editor "pisadlo --wait")
+    public static func usage(command: String = "pisadlo") -> String {
+        """
+        usage: \(command) [-w|--wait] [--view] [+LINE[:COL]] FILE[:LINE[:COL]] ...
+          -w, --wait   wait until the files are closed (for git: core.editor "\(command) --wait")
           --view       open read-only
           --help       show this help
           --version    show the version
         """
+    }
 
     /// Parses the arguments after the program name.
     ///

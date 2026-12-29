@@ -99,7 +99,7 @@ import Testing
 
     @Test func usageMentionsEveryFlag() {
         for flag in ["--wait", "-w", "--view", "--help", "--version", "+LINE"] {
-            #expect(CLICommand.usage.contains(flag))
+            #expect(CLICommand.usage().contains(flag))
         }
     }
 }

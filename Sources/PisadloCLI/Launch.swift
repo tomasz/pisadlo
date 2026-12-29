@@ -3,6 +3,23 @@ import Darwin.crt_externs
 import MachO
 import PisadloWire
 
+/// This executable's real path (following the symlink it was installed through).
+private let executablePath: String? = {
+    var size: UInt32 = 0
+    _ = _NSGetExecutablePath(nil, &size)
+    var buffer = [CChar](repeating: 0, count: Int(size))
+    guard _NSGetExecutablePath(&buffer, &size) == 0, let resolved = realpath(buffer, nil) else { return nil }
+    defer { free(resolved) }
+    return String(cString: resolved)
+}()
+
+/// One source for both bundles' helper: the file named `brudnopis` serves Brudnopis,
+/// under any other name it serves Pisadło.
+let isBrudnopis = executablePath?.hasSuffix("/brudnopis") == true
+let command = isBrudnopis ? "brudnopis" : "pisadlo"
+let appName = isBrudnopis ? "Brudnopis" : "Pisadło"
+let bundleIdentifier = isBrudnopis ? Wire.brudnopisBundleIdentifier : Wire.bundleIdentifier
+
 /// Connects to the running app, launching it first if nobody listens.
 func connectOrLaunch(socketPath: String) -> Int32 {
     do throws(ClientError) {
@@ -46,8 +63,8 @@ private func launchApp() -> (launcher: pid_t, app: String) {
         arguments += ["-a", bundle]
         app = bundle
     } else {
-        arguments += ["-b", Wire.bundleIdentifier]
-        app = Wire.bundleIdentifier
+        arguments += ["-b", bundleIdentifier]
+        app = bundleIdentifier
     }
     // `open` does not pass its environment on; the app must listen where we will connect.
     if let socket = getenv(Wire.socketEnvironmentKey), socket.pointee != 0 {
@@ -81,13 +98,8 @@ private func appBundlePath() -> String? {
     if let override = getenv(Wire.appEnvironmentKey), override.pointee != 0 {
         return String(cString: override)
     }
-    var size: UInt32 = 0
-    _ = _NSGetExecutablePath(nil, &size)
-    var buffer = [CChar](repeating: 0, count: Int(size))
-    guard _NSGetExecutablePath(&buffer, &size) == 0, let resolved = realpath(buffer, nil) else { return nil }
-    defer { free(resolved) }
-
-    let path = Array(String(cString: resolved).utf8)
+    guard let executablePath else { return nil }
+    let path = Array(executablePath.utf8)
     let marker = Array(".app/Contents/".utf8)
     var start = path.count - marker.count
     while start > 0 {

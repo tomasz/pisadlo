@@ -10,17 +10,24 @@ and no theme: fonts and colors are the system's.
 It comes with a tiny command, `pisadlo`, that hands files to the running app
 and can block until you are done with them.
 
+The same package builds a second app, Brudnopis: the same editor behind a
+SwiftUI shell instead of an AppKit one, with its own command `brudnopis`, its
+own socket and its own settings (`io.cudz.brudnopis`). The two are built,
+installed and run independently; what follows describes Pisadło and holds for
+Brudnopis with the names swapped.
+
 Requires macOS 26 or later.
 
 ## Install
 
 Building needs Swift 6.4 (Xcode 27.3). There are no dependencies.
 
-    make install
+    make install-pisadlo
 
 This builds `Pisadło.app`, signs it ad hoc, copies it to `/Applications` and
 links the command into `/usr/local/bin`. Use `PREFIX=…` and `BINDIR=…` for other
-places (`sudo` if they are not yours to write), and `make uninstall` to undo.
+places (`sudo` if they are not yours to write), and `make uninstall-pisadlo` to
+undo. `make install-brudnopis` does the same for `Brudnopis.app` and `brudnopis`.
 
 ## Git
 
@@ -114,16 +121,18 @@ documents opened afterwards.
 
     make build        release build of everything
     make test         unit and integration tests (Swift Testing)
-    make app          build/Pisadło.app, with the command in Contents/Helpers
-    make check        the app bundle, and that its binaries link only what they may
+    make pisadlo      build/Pisadło.app, with the command in Contents/Helpers
+    make brudnopis    build/Brudnopis.app, likewise
+    make check        both bundles, and that their binaries link only what they may
     make e2e          end-to-end tests: debug apps driven through the real command
     make bench        launch time, process start to first window (RUNS=20)
     make clean
 
-`make e2e` opens windows, without taking focus, in private app instances on
-their own socket, so it can run next to the Pisadło you are using. `make app-swiftui` builds
-`Pisadło SwiftUI.app`, the same editor behind a SwiftUI shell, kept to compare
-the two toolkits; `make bench` and `make e2e` cover both.
+`check`, `e2e`, `bench`, `install` and `uninstall` exist per app, as
+`check-pisadlo`, `e2e-brudnopis` and so on; `make check`, `make e2e` and
+`make bench` run both. Building one app's bundle does not compile the other
+app; `e2e-<app>` does, since `swift test` compiles the whole package. `make e2e` opens windows, without taking focus, in private app instances
+on their own socket, so it can run next to the app you are using.
 
 How it is built, the wire protocol between command and app, and what launch
 costs: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

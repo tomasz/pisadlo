@@ -10,7 +10,7 @@ let package = Package(
     products: [
         .executable(name: "pisadlo", targets: ["PisadloCLI"]),
         .executable(name: "PisadloAppKit", targets: ["PisadloAppKit"]),
-        .executable(name: "PisadloSwiftUI", targets: ["PisadloSwiftUI"]),
+        .executable(name: "Brudnopis", targets: ["Brudnopis"]),
     ],
     targets: [
         // Standard library + Darwin only. No Foundation: keeps the CLI's startup minimal.
@@ -39,7 +39,7 @@ let package = Package(
             dependencies: ["PisadloAppCore", "PisadloEditorKit", "PisadloIPC"]
         ),
         .executableTarget(
-            name: "PisadloSwiftUI",
+            name: "Brudnopis",
             dependencies: ["PisadloAppCore", "PisadloEditorKit", "PisadloIPC"]
         ),
 

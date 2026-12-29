@@ -25,6 +25,14 @@ struct CLITests {
         #expect(version.output == "pisadlo \(Wire.productVersion)\n")
     }
 
+    @Test func theFileNamedBrudnopisServesBrudnopis() async throws {
+        defer { scratch.remove() }
+        let result = try await runCLI(["--bogus"], scratch: scratch, command: "brudnopis")
+        #expect(result.status == 2)
+        #expect(result.errors.hasPrefix("brudnopis: "))
+        #expect(result.errors.contains("usage: brudnopis"))
+    }
+
     @Test(arguments: [["--bogus"], ["--wait"], ["+12"]])
     func usageErrorExitsWith2(arguments: [String]) async throws {
         defer { scratch.remove() }

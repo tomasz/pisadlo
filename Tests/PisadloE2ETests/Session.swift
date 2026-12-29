@@ -4,13 +4,16 @@ import Testing
 
 /// One of the two debug app bundles `make e2e` builds.
 struct FrontEnd: Sendable, CustomTestStringConvertible {
+    /// The make target, and the name of the bundled CLI.
+    var command: String
     var bundleName: String
     var executable: String
 
+    /// The apps named in PISADLO_E2E: `make e2e-<app>` names one, `make e2e` runs each in turn.
     static let all = [
-        FrontEnd(bundleName: "Pisadło.app", executable: "Pisadlo"),
-        FrontEnd(bundleName: "Pisadło SwiftUI.app", executable: "PisadloSwiftUI"),
-    ]
+        FrontEnd(command: "pisadlo", bundleName: "Pisadło.app", executable: "Pisadlo"),
+        FrontEnd(command: "brudnopis", bundleName: "Brudnopis.app", executable: "Brudnopis"),
+    ].filter { ProcessInfo.processInfo.environment["PISADLO_E2E"] == $0.command }
 
     var testDescription: String { bundleName }
 
@@ -18,7 +21,7 @@ struct FrontEnd: Sendable, CustomTestStringConvertible {
         // <root>/Tests/PisadloE2ETests/Session.swift
         URL(fileURLWithPath: #filePath).appendingPathComponent("../../../build/debug/\(bundleName)").standardizedFileURL
     }
-    var cli: URL { bundle.appendingPathComponent("Contents/Helpers/pisadlo") }
+    var cli: URL { bundle.appendingPathComponent("Contents/Helpers/\(command)") }
 }
 
 /// A private app instance for one test: its own directory and socket, never the
@@ -86,7 +89,7 @@ final class Session {
 
     // MARK: Processes
 
-    /// Starts `pisadlo` with the session's socket and app.
+    /// Starts the bundled CLI with the session's socket and app.
     func cli(_ arguments: String...) throws -> Process {
         try start(frontEnd.cli, arguments, in: directory, environment: environment)
     }

@@ -87,20 +87,27 @@ struct CLIResult {
     var errors: String
 }
 
-/// Runs the built `pisadlo` binary. `PISADLO_APP` always points at a missing
+/// Runs the built `pisadlo` binary, or a copy of it named `command`. `PISADLO_APP` always points at a missing
 /// bundle unless given, so no test can launch a real app.
 func runCLI(
     _ arguments: [String],
     scratch: Scratch,
     socketPath: String? = nil,
     app: String? = nil,
-    currentDirectory: URL? = nil
+    currentDirectory: URL? = nil,
+    command: String = "pisadlo"
 ) async throws -> CLIResult {
     // SwiftPM puts executables next to the test bundle.
     let products = Bundle(for: FakeApp.self).bundleURL.deletingLastPathComponent()
 
     let process = Process()
     process.executableURL = products.appendingPathComponent("pisadlo")
+    if command != "pisadlo" {
+        // A copy, not a symlink: the CLI goes by the name of the file it really is.
+        let copy = scratch.directory.appendingPathComponent(command)
+        try FileManager.default.copyItem(at: products.appendingPathComponent("pisadlo"), to: copy)
+        process.executableURL = copy
+    }
     process.arguments = arguments
     process.currentDirectoryURL = currentDirectory ?? scratch.directory
     var environment = ProcessInfo.processInfo.environment
