@@ -6,6 +6,35 @@ import Testing
 /// One app at a time: every test starts and quits its own.
 @Suite(.enabled(if: !FrontEnd.all.isEmpty), .serialized, .timeLimit(.minutes(2)))
 struct EndToEnd {
+    /// Experiment, not to be merged: how often Cmd+W right after a change closes without asking.
+    @Test(arguments: FrontEnd.all.filter { $0.command == "brudnopis" }, ["none", "flush", "delegate"])
+    func experiment(frontEnd: FrontEnd, variant: String) throws {
+        setenv("PISADLO_VARIANT", variant, 1)
+        defer { unsetenv("PISADLO_VARIANT") }
+        for scenario in ["typed", "interrupted"] {
+            try Session.run(frontEnd) { session in
+                var lost = 0, asked = 0, other = 0
+                for index in 0..<25 {
+                    let file = try session.file("\(index).txt", "\n")
+                    let cli = scenario == "typed" ? try session.cli(file.path) : try session.cli("--wait", file.path)
+                    if scenario == "typed" {
+                        _ = try session.opened(file, mode: "normal")
+                        session.automation("type", file.path, "x")
+                    } else {
+                        _ = try session.opened(file, mode: "wait")
+                        try session.type("x", in: file)
+                        cli.interrupt()
+                        _ = try session.opened(file, mode: "normal")
+                    }
+                    try session.key("cmd+w", in: file)
+                    let done = poll(timeout: 2) { session.state(file).map { $0["sheet"] == "1" } ?? true }
+                    if !done { other += 1 } else if session.state(file) == nil { lost += 1 } else { asked += 1 }
+                }
+                print("EXPERIMENT \(variant) \(scenario): asked \(asked) lost \(lost) neither \(other)")
+            }
+        }
+    }
+
     @Test(arguments: FrontEnd.all)
     func coldLaunchThenWarmOpen(frontEnd: FrontEnd) throws {
         try Session.run(frontEnd, startApp: false) { session in

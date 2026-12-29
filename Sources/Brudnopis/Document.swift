@@ -16,12 +16,13 @@ final class Document {
     let editor: EditorView
     private(set) var fileURL: URL? { didSet { syncWindow() } }
     private(set) var isEdited = false { didSet { syncWindow() } }
-    var mode: DocumentMode { didSet { bindWaitKeys() } }
+    var mode: DocumentMode { didSet { bindWaitKeys(); syncWindow() } }
 
     @ObservationIgnored private let loader: DocumentLoader
     /// The text as loaded or last saved.
     @ObservationIgnored private var savedText: String
     @ObservationIgnored private var isAborted = false
+    @ObservationIgnored private var closeQuestion: CloseQuestion?
     @ObservationIgnored private var closeObserver: (any NSObjectProtocol)?
     /// The window is gone. Set by the owner of the documents.
     @ObservationIgnored var onClose: (() -> Void)?
@@ -48,6 +49,10 @@ final class Document {
         closeObserver = nil
         guard let window = editor.window else { return }
         syncWindow()
+        if getenv("PISADLO_VARIANT").map({ String(cString: $0) }) == "delegate" {
+            closeQuestion = CloseQuestion(document: self, next: window.delegate)
+            window.delegate = closeQuestion
+        }
         // The window's own word that it closes. `onDisappear` is about the view, which
         // also goes away when its window is merely hidden.
         closeObserver = NotificationCenter.default.addObserver(
@@ -59,6 +64,7 @@ final class Document {
     private func syncWindow() {
         editor.window?.isDocumentEdited = isEdited
         editor.window?.representedURL = fileURL
+        if getenv("PISADLO_VARIANT").map({ String(cString: $0) }) == "flush" { editor.window?.contentView?.layoutSubtreeIfNeeded() }
     }
 
     // MARK: Saving
@@ -139,4 +145,31 @@ final class Document {
     var closeOutcome: CloseOutcome {
         CloseOutcome(aborted: isAborted, hasUnsavedChanges: hasUnsavedChanges)
     }
+}
+
+/// Experiment: the window's delegate, in front of SwiftUI's own.
+private final class CloseQuestion: NSObject, NSWindowDelegate {
+    private weak var document: Document?
+    nonisolated(unsafe) private weak var next: (any NSWindowDelegate)?
+
+    init(document: Document, next: (any NSWindowDelegate)?) {
+        self.document = document
+        self.next = next
+    }
+
+    func windowShouldClose(_ window: NSWindow) -> Bool {
+        guard let document, document.mode == .normal, document.isEdited else { return next?.windowShouldClose?(window) ?? true }
+        let alert = NSAlert()
+        alert.messageText = "Do you want to discard the changes made to “\(document.title)”?"
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Discard Changes").hasDestructiveAction = true
+        alert.beginSheetModal(for: window) { if $0 == .alertSecondButtonReturn { document.close() } }
+        return false
+    }
+
+    override func responds(to selector: Selector!) -> Bool {
+        super.responds(to: selector) || next?.responds(to: selector) == true
+    }
+
+    override func forwardingTarget(for selector: Selector!) -> Any? { next }
 }
