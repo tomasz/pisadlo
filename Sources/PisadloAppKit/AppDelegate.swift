@@ -75,8 +75,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return !expectsRequest && benchmarkFile == nil
     }
 
-    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
-
     func applicationWillTerminate(_ notification: Notification) {
         coordinator.applicationWillTerminate()
         server.stop()

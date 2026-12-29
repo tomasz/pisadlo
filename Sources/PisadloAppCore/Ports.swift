@@ -53,7 +53,7 @@ public struct DocumentPresentation: Equatable, Sendable {
 /// Port implemented by a front end: how the use-case layer drives the UI.
 ///
 /// The front end owns the set of open documents (it also opens files on its
-/// own: Finder, drag and drop, Open Recent) and gives every document a
+/// own: Finder, drag and drop) and gives every document a
 /// `DocumentID` from `SessionCoordinator.makeDocumentID()`. It loads and saves
 /// through `DocumentLoader`.
 @MainActor

@@ -2,7 +2,7 @@ import AppKit
 import PisadloAppCore
 
 /// The set of open documents. Files arrive here two ways: from the CLI through
-/// `present`, and from AppKit (Finder, Open panel, Open Recent, New) through the
+/// `present`, and from AppKit (Finder, Open panel, New) through the
 /// `make…Document` factories; both build the same `TextDocument`.
 final class DocumentController: NSDocumentController, DocumentPresenter {
     /// Set once by the composition root; the coordinator in turn holds this presenter.
@@ -44,10 +44,6 @@ final class DocumentController: NSDocumentController, DocumentPresenter {
             document.makeWindowControllers()
             document.editor?.reveal(line: presentation.line, column: presentation.column)
             document.showWindows()
-            // Not for wait documents: nobody reopens COMMIT_EDITMSG from Open Recent.
-            if activates, presentation.mode == .normal, let url = presentation.fileURL {
-                DispatchQueue.main.async { self.noteNewRecentDocumentURL(url) }
-            }
         } catch {
             session?.documentDidClose(presentation.id, outcome: .aborted)
             // Shown after returning, from the run loop rather than the main queue: a modal

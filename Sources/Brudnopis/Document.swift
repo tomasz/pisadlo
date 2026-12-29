@@ -66,7 +66,7 @@ final class Document {
     /// Cmd+S. An untitled document asks where to go first.
     func save() {
         guard configuration.readOnly == nil else { return }
-        if fileURL == nil { saveAs() } else { _ = write() }
+        if fileURL == nil { saveAs() } else { write() }
     }
 
     /// Not for a waiting document: its client waits for the file it named.
@@ -77,7 +77,7 @@ final class Document {
         panel.directoryURL = fileURL?.deletingLastPathComponent()
         panel.beginSheetModal(for: window) { [self] response in
             guard response == .OK, let url = panel.url else { return }
-            if write(to: url) { AppModel.shared.noteRecent(url) }
+            write(to: url)
         }
     }
 

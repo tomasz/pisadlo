@@ -64,19 +64,16 @@ flags, wait semantics, indent rules) follow BBEdit and Zed; none of their code i
 
 Everything before the first window is on the critical path; everything else is deferred.
 
-1. `main.swift` creates the delegate (the composition root: adapters, use cases,
-   `DocumentController`) and starts listening on the socket. Only then does it
-   create `NSApplication`, by hand (no `NSApplicationMain`, no nib): that alone
-   takes about 45 ms, during which a CLI that launched the app can already
-   connect and leave its request.
+1. `main.swift` creates the delegate (the composition root) and starts listening
+   on the socket before it creates `NSApplication`, so that a CLI that launched
+   the app can connect and leave its request while AppKit starts up.
 2. Documents arrive from the socket or from Launch Services (`open`, Finder,
-   drag and drop, Open Recent). Both build the same `TextDocument`:
+   drag and drop). Both build the same `TextDocument`:
    `DocumentController.present` for the socket, the `make…Document` factories for
    AppKit. The window is shown with the text already loaded.
 3. The main menu is built the first time the run loop goes idle, which is after
    the first window when a request was waiting.
-4. State restoration is off (`isRestorable = false`); Open Recent is noted after
-   the window is shown, and filled only when the menu opens.
+4. State restoration is off (`isRestorable = false`).
 
 ### Launch time
 
@@ -112,7 +109,7 @@ Decisions, each measured against the same build:
 
 | Question | Numbers (empty / commit / 1 MB) | Decision |
 | --- | --- | --- |
-| `NSDocument` or a bare `NSWindow`? | 137 / 139 / 144 with, 130 / 131 / 137 without | Keep `NSDocument`: 7 ms buys the title and proxy icon, "Edited", the save panel, the unsaved-changes sheet, Open Recent and tabbing |
+| `NSDocument` or a bare `NSWindow`? | 137 / 139 / 144 with, 130 / 131 / 137 without | Keep `NSDocument`: 7 ms buys the title and proxy icon, "Edited", the save panel, the unsaved-changes sheet and tabbing |
 | TextKit 1 or 2? (gutter off for both) | TK1 135 / 140 / 142, TK2 135 / 140 / 146 | TextKit 1: no difference at launch, and its line fragments give the gutter exact geometry. Non-contiguous layout keeps large files from being laid out whole |
 | Menu before or after the first window? | 137 / 139 / 144 before, 131 / 134 / 140 after | After (step 3) |
 | Show the window before `finishLaunching`? | first frame 8 to 10 ms sooner, launch complete at the same time | No: it needs a nested run loop during launch for a 6 % gain |
@@ -137,14 +134,6 @@ document model. `DocumentGroup` was ruled out: its document is created from a
 document for a path that does not exist yet), and its API has no place to
 decide how a close goes or to learn how it went, which wait mode needs.
 
-| File | What it is |
-| --- | --- |
-| `BrudnopisApp.swift` | `main` (listen, then start SwiftUI), the scene, the application delegate |
-| `AppModel.swift` | composition root and `DocumentPresenter`: the open documents, Open Recent, zoom |
-| `Document.swift` | one open file: owns its `EditorView`, saves through `DocumentLoader`, wait-mode rules |
-| `DocumentWindow.swift` | window content: the editor (`NSViewRepresentable`) |
-| `MenuCommands.swift` | Open, Open Recent, Save, Save As, zoom; the other menus are SwiftUI's own |
-
 What is SwiftUI: the app lifecycle, windows and native tabbing (`WindowGroup`),
 window titles, the menus (`Commands`, with the window's document as a focused
 scene value), and the question before closing an edited
@@ -158,7 +147,6 @@ smallest piece of AppKit stands in:
 | Close without asking (Cmd+Return, Esc) | dismissing goes through the dialog | `NSWindow.close()` |
 | "Edited" dot, proxy icon | no modifier outside `DocumentGroup` | `isDocumentEdited`, `representedURL` |
 | Save panel, Open panel | `fileExporter`/`fileImporter` need a `FileDocument` or a window | `NSSavePanel` as a sheet, `NSOpenPanel` |
-| Open Recent | only in `DocumentGroup` | `NSDocumentController`'s list in a SwiftUI `Menu` |
 | Files from Finder | the scene would open an empty window per event | `application(_:open:)`; the scene handles no external events |
 | Asking before quit | quits without asking | `applicationShouldTerminate` with one sheet |
 | Listening before `NSApplication` exists | `App.main()` creates it | an own `main` that listens first |
@@ -181,11 +169,6 @@ What it does differently from the AppKit front end:
 - The Edit menu is SwiftUI's `TextEditingCommands`: it has Find, and also
   spelling, substitutions and speech, which the AppKit menu leaves out.
 - The window's frame is remembered by SwiftUI under its own defaults key.
-
-Wait mode is the same state machine: Cmd+Return and Esc are the text view's
-`onFinish`/`onAbort`, Cmd+W closes a waiting document without the dialog, and
-the outcome is decided when the window reports its close (`aborted` after Esc or
-with unsaved changes).
 
 ## Wire protocol
 
@@ -483,5 +466,5 @@ window whatever window its event names, so the hook makes the document's
 window key first.
 
 Started with `PISADLO_BACKGROUND=1` (DEBUG only), the app never activates
-itself, shows no modal error alerts and records no recent documents. A DEBUG
+itself and shows no modal error alerts. A DEBUG
 build of the CLI passes that variable on to the app it launches.

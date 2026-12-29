@@ -60,7 +60,6 @@ final class TextDocument: NSDocument {
             backing: .buffered, defer: true
         )
         window.contentView = editor
-        window.makeFirstResponder(editor.textView)
         window.isRestorable = false
         window.center()
         let controller = NSWindowController(window: window)

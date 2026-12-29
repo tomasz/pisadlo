@@ -25,7 +25,7 @@ struct FrontEnd: Sendable, CustomTestStringConvertible {
 }
 
 /// A private app instance for one test: its own directory and socket, never the
-/// user's. The app runs in background mode (no activation, no alerts, no recents).
+/// user's. The app runs in background mode (no activation, no alerts).
 final class Session {
     let frontEnd: FrontEnd
     let directory: URL

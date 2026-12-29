@@ -12,10 +12,8 @@ import SwiftUI
 @Observable
 final class AppModel: DocumentPresenter {
     static let shared = AppModel()
-    static let appName = "Brudnopis"
 
     private(set) var documents: [Document] = []
-    private(set) var recentURLs: [URL] = []
     /// The CLI started the app, or it runs as a benchmark: no untitled window at launch.
     let opensUntitledAtLaunch: Bool
 
@@ -73,9 +71,6 @@ final class AppModel: DocumentPresenter {
         if let file = Benchmark.file {
             open(file.isEmpty ? nil : URL(fileURLWithPath: file))
             Benchmark.reportFirstWindow()
-        } else if activates {
-            // Off the launch path, like the AppKit front end's Open Recent.
-            DispatchQueue.main.async { self.recentURLs = NSDocumentController.shared.recentDocumentURLs }
         }
     }
 
@@ -104,8 +99,6 @@ final class AppModel: DocumentPresenter {
             let document = try add(presentation)
             document.editor.reveal(line: presentation.line, column: presentation.column)
             show(document.id)
-            // Not for wait documents: nobody reopens COMMIT_EDITMSG from Open Recent.
-            if presentation.mode == .normal, let url = presentation.fileURL { noteRecent(url) }
         } catch {
             coordinator.documentDidClose(presentation.id, outcome: .aborted)
             // After returning, so that the reply to the CLI is not held up by the alert.
@@ -120,9 +113,8 @@ final class AppModel: DocumentPresenter {
 
     // MARK: The front end's own ways of opening and closing
 
-    /// Finder, Open…, Open Recent, the benchmark; `nil` is a new untitled document.
-    @discardableResult
-    func open(_ url: URL?) -> DocumentID {
+    /// Finder, Open…, the benchmark; `nil` is a new untitled document.
+    func open(_ url: URL?) {
         present(DocumentPresentation(id: coordinator.makeDocumentID(), fileURL: url))
     }
 
@@ -162,21 +154,6 @@ final class AppModel: DocumentPresenter {
 
     private func show(_ id: DocumentID) {
         if let openWindow { openWindow(value: id.rawValue) } else { unopened.append(id) }
-    }
-
-    // MARK: Open Recent (the list itself is AppKit's; SwiftUI has none outside DocumentGroup)
-
-    func noteRecent(_ url: URL) {
-        guard activates else { return }
-        DispatchQueue.main.async {
-            NSDocumentController.shared.noteNewRecentDocumentURL(url)
-            self.recentURLs = NSDocumentController.shared.recentDocumentURLs
-        }
-    }
-
-    func clearRecents() {
-        NSDocumentController.shared.clearRecentDocuments(nil)
-        recentURLs = []
     }
 
     // MARK: Zoom

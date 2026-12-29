@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// What the standard SwiftUI menus lack: Open, Open Recent, Save and zoom. The rest
+/// What the standard SwiftUI menus lack: Open, Save and zoom. The rest
 /// (App, Edit, Window, Help, New Window, Close) is SwiftUI's own; Find comes with
 /// `TextEditingCommands` and reaches the text view through the responder chain.
 struct MenuCommands: Commands {
@@ -13,13 +13,6 @@ struct MenuCommands: Commands {
 
         CommandGroup(after: .newItem) {
             Button("Open…", action: open).keyboardShortcut("o")
-            Menu("Open Recent") {
-                ForEach(model.recentURLs, id: \.self) { url in
-                    Button(url.lastPathComponent) { model.open(url) }.help(url.path)
-                }
-                Divider()
-                Button("Clear Menu") { model.clearRecents() }
-            }
         }
 
         CommandGroup(replacing: .saveItem) {

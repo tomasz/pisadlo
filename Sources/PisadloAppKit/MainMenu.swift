@@ -24,9 +24,6 @@ enum MainMenu {
         main.submenu("File") { menu in
             menu.item("New", #selector(NSDocumentController.newDocument(_:)), "n")
             menu.item("Open…", #selector(NSDocumentController.openDocument(_:)), "o")
-            menu.submenu("Open Recent") { recent in
-                recent.delegate = RecentDocumentsMenu.shared
-            }
             menu.addItem(.separator())
             menu.item("Close", #selector(NSWindow.performClose(_:)), "w")
             menu.item("Save", #selector(NSDocument.save(_:)), "s")
@@ -70,31 +67,6 @@ enum MainMenu {
 
         NSApp.helpMenu = main.submenu("Help") { _ in }
         return main
-    }
-}
-
-/// Open Recent, filled from `NSDocumentController` each time it opens.
-@MainActor
-private final class RecentDocumentsMenu: NSObject, NSMenuDelegate {
-    static let shared = RecentDocumentsMenu()
-
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
-        for url in NSDocumentController.shared.recentDocumentURLs {
-            let item = menu.item(url.lastPathComponent, #selector(open(_:)))
-            item.target = self
-            item.representedObject = url
-            item.toolTip = url.path
-        }
-        menu.addItem(.separator())
-        menu.item("Clear Menu", #selector(NSDocumentController.clearRecentDocuments(_:)))
-    }
-
-    @objc private func open(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
-        NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, error in
-            if let error { NSApp.presentError(error) }
-        }
     }
 }
 
