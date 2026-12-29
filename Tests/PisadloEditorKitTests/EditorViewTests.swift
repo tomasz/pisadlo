@@ -12,13 +12,15 @@ private struct Harness {
 
     init(
         _ text: String, selection: Int? = nil, commit: Bool = false, readOnly: ReadOnlyReason? = nil,
-        indentation: Indentation = Indentation(style: .spaces, width: 4)
+        indentation: Indentation = Indentation(style: .spaces, width: 4),
+        configure: (inout EditorConfiguration) -> Void = { _ in }
     ) {
-        let configuration = EditorConfiguration(
+        var configuration = EditorConfiguration(
             indentation: indentation, lineEnding: .lf,
             fontName: nil, fontSize: 13, wrapsLines: true, showsLineNumbers: !commit, showsStatusBar: true,
             guideColumn: commit ? 72 : nil, subjectColumn: commit ? 50 : nil, readOnly: readOnly
         )
+        configure(&configuration)
         editor = EditorView(text: text, configuration: configuration)
         window = NSWindow(contentRect: editor.frame, styleMask: [.titled], backing: .buffered, defer: true)
         window.contentView = editor
@@ -227,6 +229,82 @@ private struct Harness {
     @Test func typingGoesToTheTextOnceTheEditorIsInAWindow() {
         let harness = Harness("text")
         #expect(harness.window.firstResponder === harness.textView)
+    }
+}
+
+/// The settings that only `defaults write` reaches, as the window shows them.
+@MainActor @Suite struct HiddenSettingsTests {
+    /// Several times wider than the window.
+    private let longLine = String(repeating: "word ", count: 200)
+
+    private func font(of harness: Harness, at index: Int) -> NSFont? {
+        harness.textView.textStorage?.attribute(.font, at: index, effectiveRange: nil) as? NSFont
+    }
+
+    /// Whether the first line on screen holds all of the text.
+    private func isOnOneLine(_ harness: Harness) throws -> Bool {
+        let layoutManager = try #require(harness.textView.layoutManager)
+        layoutManager.ensureLayout(for: try #require(harness.textView.textContainer))
+        var line = NSRange()
+        layoutManager.lineFragmentRect(forGlyphAt: 0, effectiveRange: &line)
+        return line.length == layoutManager.numberOfGlyphs
+    }
+
+    /// How far the view scrolls sideways to show the end of the first line.
+    private func scrollToTheEnd(_ harness: Harness) throws -> CGFloat {
+        let scrollView = try #require(harness.textView.enclosingScrollView)
+        let start = scrollView.documentVisibleRect.minX
+        harness.editor.reveal(line: 1, column: longLine.count)
+        return scrollView.documentVisibleRect.minX - start
+    }
+
+    @Test func theNamedFontIsUsedForLoadedAndTypedTextAtAnySize() throws {
+        let harness = Harness("a") { $0.fontName = "Menlo-Regular" }
+        harness.textView.insertText("b", replacementRange: NSRange(location: 1, length: 0))
+        let menlo = try #require(NSFont(name: "Menlo-Regular", size: 13))
+        #expect(font(of: harness, at: 0) == menlo)
+        #expect(font(of: harness, at: 1) == menlo)
+        #expect(harness.textView.metrics == EditorMetrics(font: menlo))
+        harness.editor.fontSize = 26
+        #expect(font(of: harness, at: 0) == NSFont(name: "Menlo-Regular", size: 26))
+    }
+
+    @Test func anUnknownFontNameFallsBackToTheSystemMonospacedFont() {
+        let harness = Harness("a") { $0.fontName = "NoSuchFont-Regular" }
+        #expect(font(of: harness, at: 0) == .monospacedSystemFont(ofSize: 13, weight: .regular))
+    }
+
+    @Test func longLinesWrapByDefault() throws {
+        let harness = Harness(longLine)
+        #expect(try !isOnOneLine(harness))
+        #expect(try scrollToTheEnd(harness) == 0)
+    }
+
+    @Test func longLinesScrollSidewaysWithoutWrapping() throws {
+        let harness = Harness(longLine) { $0.wrapsLines = false }
+        #expect(try isOnOneLine(harness))
+        #expect(try scrollToTheEnd(harness) > 0)
+        #expect(harness.textView.enclosingScrollView?.hasHorizontalScroller == true)
+    }
+
+    @Test(arguments: [true, false])
+    func theTextTakesTheSpaceOfAHiddenStatusBar(isShown: Bool) throws {
+        let harness = Harness("a") { $0.showsStatusBar = isShown }
+        harness.window.setContentSize(NSSize(width: 900, height: 700))
+        let editor = harness.editor
+        #expect((editor.statusBar.window != nil) == isShown)
+        var expected = editor.bounds
+        if isShown {
+            expected.origin.y += StatusBarView.height
+            expected.size.height -= StatusBarView.height
+        }
+        #expect(try #require(harness.textView.enclosingScrollView).frame == expected)
+    }
+
+    @Test func aReadOnlyDocumentShowsTheStatusBarWhateverTheSetting() {
+        let harness = Harness("a", readOnly: .viewOnly) { $0.showsStatusBar = false }
+        #expect(harness.editor.statusBar.window != nil)
+        #expect(harness.editor.statusBar.text.hasPrefix("Read-only"))
     }
 }
 
