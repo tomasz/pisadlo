@@ -8,7 +8,7 @@ struct DocumentWindow: View {
     var body: some View {
         VStack(spacing: 0) {
             Editor(document: document)
-            if document.showsStatusBar { StatusBar(document: document) }
+            StatusBar(document: document)
         }
         .navigationTitle(document.title)
         .focusedSceneValue(\.document, document)

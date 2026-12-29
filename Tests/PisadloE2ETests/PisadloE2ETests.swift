@@ -31,14 +31,6 @@ struct EndToEnd {
     @Test(arguments: FrontEnd.all)
     func finishSavesAndPreservesTheFileFormat(frontEnd: FrontEnd) throws {
         try Session.run(frontEnd) { session in
-            _ = try session.file(".editorconfig", """
-                root = true
-                [*.txt]
-                insert_final_newline = true
-                trim_trailing_whitespace = true
-                [*.raw]
-                insert_final_newline = false
-                """)
             // UTF-16 with a byte order mark, CRLF, trailing spaces, no final newline.
             let text = try session.file("text.txt", try #require("one  \r\ntwo".data(using: .utf16)))
             let raw = try session.file("data.raw", "one")
@@ -50,8 +42,8 @@ struct EndToEnd {
                 try session.key("cmd+return", in: file)
             }
             #expect(try session.exitCode(of: cli) == 0)
-            #expect(try Data(contentsOf: text) == "zażółć one\r\ntwo\r\n".data(using: .utf16))
-            #expect(try Data(contentsOf: raw) == Data("zażółć one".utf8))
+            #expect(try Data(contentsOf: text) == "zażółć one  \r\ntwo\r\n".data(using: .utf16))
+            #expect(try Data(contentsOf: raw) == Data("zażółć one\n".utf8))
         }
     }
 

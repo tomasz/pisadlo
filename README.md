@@ -80,42 +80,23 @@ the command and the app meet on), `PISADLO_APP` (the app bundle to launch) and
 One window per file, with native window tabs. Line endings (LF, CRLF) and
 encoding (UTF-8 with or without a byte order mark, UTF-16 with one, otherwise
 ISO Latin 1) are kept as found; in a file that mixes LF and CRLF every line
-keeps its own and new lines get LF. Return keeps the indentation, Tab and Shift-Tab
-indent and outdent, Backspace in leading spaces goes back one indent stop.
-Indentation is detected from the file; Makefiles get tabs. Cmd-plus, Cmd-minus
-and Cmd-0 change the font size and remember it.
+keeps its own and new lines get LF. New files are UTF-8 with LF. Saving adds a
+missing final newline and changes nothing else. Return keeps the indentation,
+Tab and Shift-Tab indent and outdent. Indentation is detected from the file,
+4 spaces when it shows none; Makefiles get tabs. Lines wrap. Cmd-plus,
+Cmd-minus and Cmd-0 change the font size and remember it.
 
 Files named `COMMIT_EDITMSG`, `MERGE_MSG`, `TAG_EDITMSG`, `SQUASH_MSG` or
 `EDIT_DESCRIPTION` are commit messages: guides instead of line numbers.
 
-### .editorconfig
-
-`.editorconfig` files are read from the file's directory upwards and take
-precedence over detection and settings: `indent_style`, `indent_size`,
-`tab_width`, `trim_trailing_whitespace`, `insert_final_newline` (on unless set
-to `false`), and, only for new or empty files, `end_of_line` (`lf`, `crlf`) and
-`charset` (`utf-8`, `utf-8-bom`, `latin1`, `utf-16le`, `utf-16be`). Whitespace
-is never trimmed in `.diff` and `.patch` files.
-
 ### Settings
 
-There is no settings window. Set values with `defaults`; they apply to
-documents opened afterwards.
+There is no settings window and one setting: the font size, 13 points unless
+changed. Cmd-plus and Cmd-minus write it and Cmd-0 removes it; by hand
+(6 to 72, for documents opened afterwards):
 
-    defaults write io.cudz.pisadlo WrapLines -bool false
-    defaults delete io.cudz.pisadlo WrapLines
-
-| Key | Type | Default | |
-| --- | --- | --- | --- |
-| `FontName` | string | system monospaced | PostScript name, such as `Menlo-Regular` |
-| `FontSize` | number | 13 | 6 to 72; also written by Cmd-plus and Cmd-minus, removed by Cmd-0 |
-| `IndentWidth` | integer | 4 | 1 to 16; when neither `.editorconfig` nor the file's content decides |
-| `InsertSpaces` | bool | true | `false` indents with tabs; same precedence |
-| `WrapLines` | bool | true | `false` scrolls horizontally |
-| `ShowLineNumbers` | bool | true | |
-| `ShowStatusBar` | bool | true | |
-| `CommitGuideColumn` | integer | 72 | the guide in commit messages |
-| `SubjectColumn` | integer | 50 | the mark on a commit message's first line |
+    defaults write io.cudz.pisadlo FontSize 15
+    defaults delete io.cudz.pisadlo FontSize
 
 ## Development
 

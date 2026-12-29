@@ -3,17 +3,10 @@ import Foundation
 extension Settings {
     public static let fontSizeRange = 6.0...72.0
 
-    /// Values outside their sensible range (including what an unparsable
-    /// `defaults write` reads back as) fall back to the defaults.
+    /// A size out of range (including what an unparsable `defaults write` reads back
+    /// as) falls back to the default.
     public func sanitized() -> Settings {
-        let defaults = Settings()
-        var settings = self
-        if fontName?.isEmpty == true { settings.fontName = nil }
-        if !Self.fontSizeRange.contains(fontSize) { settings.fontSize = defaults.fontSize }
-        if !(1...16).contains(indentWidth) { settings.indentWidth = defaults.indentWidth }
-        if !(1...1000).contains(commitGuideColumn) { settings.commitGuideColumn = defaults.commitGuideColumn }
-        if !(1...1000).contains(subjectColumn) { settings.subjectColumn = defaults.subjectColumn }
-        return settings
+        Self.fontSizeRange.contains(fontSize) ? self : Settings()
     }
 
     /// The font size after Cmd-plus / Cmd-minus, one point per step, kept in range.
@@ -34,25 +27,15 @@ public struct UserDefaultsSettingsStore: SettingsStore, @unchecked Sendable {
 
     public func load() -> Settings {
         var settings = Settings()
-        func isSet(_ key: Settings.Key) -> Bool { defaults.object(forKey: key.rawValue) != nil }
-
-        settings.fontName = defaults.string(forKey: Settings.Key.fontName.rawValue)
-        if isSet(.fontSize) { settings.fontSize = defaults.double(forKey: Settings.Key.fontSize.rawValue) }
-        if isSet(.indentWidth) { settings.indentWidth = defaults.integer(forKey: Settings.Key.indentWidth.rawValue) }
-        if isSet(.insertSpaces) { settings.insertSpaces = defaults.bool(forKey: Settings.Key.insertSpaces.rawValue) }
-        if isSet(.wrapLines) { settings.wrapLines = defaults.bool(forKey: Settings.Key.wrapLines.rawValue) }
-        if isSet(.showLineNumbers) { settings.showLineNumbers = defaults.bool(forKey: Settings.Key.showLineNumbers.rawValue) }
-        if isSet(.showStatusBar) { settings.showStatusBar = defaults.bool(forKey: Settings.Key.showStatusBar.rawValue) }
-        if isSet(.commitGuideColumn) { settings.commitGuideColumn = defaults.integer(forKey: Settings.Key.commitGuideColumn.rawValue) }
-        if isSet(.subjectColumn) { settings.subjectColumn = defaults.integer(forKey: Settings.Key.subjectColumn.rawValue) }
+        if defaults.object(forKey: "FontSize") != nil { settings.fontSize = defaults.double(forKey: "FontSize") }
         return settings.sanitized()
     }
 
     public func setFontSize(_ size: Double?) {
         if let size {
-            defaults.set(size, forKey: Settings.Key.fontSize.rawValue)
+            defaults.set(size, forKey: "FontSize")
         } else {
-            defaults.removeObject(forKey: Settings.Key.fontSize.rawValue)
+            defaults.removeObject(forKey: "FontSize")
         }
     }
 }

@@ -16,7 +16,7 @@ private struct Harness {
     ) {
         let configuration = EditorConfiguration(
             indentation: indentation, lineEnding: .lf,
-            fontName: nil, fontSize: 13, wrapsLines: true, showsLineNumbers: !commit, showsStatusBar: true,
+            fontSize: 13, showsLineNumbers: !commit,
             guideColumn: commit ? 72 : nil, subjectColumn: commit ? 50 : nil, readOnly: readOnly
         )
         editor = EditorView(text: text, configuration: configuration)
@@ -66,15 +66,6 @@ private struct Harness {
         #expect(harness.editor.text == "a\nb\n")
         harness.textView.insertBacktab(nil)
         #expect(harness.editor.text == "a\nb\n")
-    }
-
-    @Test func backspaceDeletesToThePreviousIndentStop() {
-        let harness = Harness("      x", selection: 6)
-        harness.textView.deleteBackward(nil)
-        #expect(harness.editor.text == "    x")
-        harness.textView.setSelectedRange(NSRange(location: 5, length: 0))
-        harness.textView.deleteBackward(nil)
-        #expect(harness.editor.text == "    ")
     }
 
     @Test func readOnlyIgnoresTheIndentKeys() {

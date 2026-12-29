@@ -68,7 +68,7 @@ public final class EditorView: NSView, NSTextViewDelegate, @preconcurrency NSTex
         textView.scrollRangeToVisible(range)
     }
 
-    /// Takes over what a save wrote (trimmed whitespace, final newline) as one
+    /// Takes over what a save wrote (the added final newline) as one
     /// undoable edit of just the part that differs. The selection stays on the text
     /// it was on and the view does not scroll. Returns whether anything changed.
     @discardableResult
@@ -129,29 +129,22 @@ public final class EditorView: NSView, NSTextViewDelegate, @preconcurrency NSTex
         textView.minSize = .zero
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.isVerticallyResizable = true
-        if configuration.wrapsLines {
-            container.widthTracksTextView = true
-            textView.autoresizingMask = .width
-        } else {
-            container.size.width = CGFloat.greatestFiniteMagnitude
-            textView.isHorizontallyResizable = true
-        }
+        container.widthTracksTextView = true
+        textView.autoresizingMask = .width
     }
 
     private func configureScrollView(embedsStatusBar: Bool) {
-        let showsStatusBar = embedsStatusBar && (configuration.showsStatusBar || configuration.readOnly != nil)
-        let barHeight = showsStatusBar ? StatusBarView.height : 0
+        let barHeight = embedsStatusBar ? StatusBarView.height : 0
         scrollView.frame = NSRect(x: 0, y: barHeight, width: bounds.width, height: bounds.height - barHeight)
         scrollView.autoresizingMask = [.width, .height]
         scrollView.borderType = .noBorder
         scrollView.hasVerticalScroller = true
-        scrollView.hasHorizontalScroller = !configuration.wrapsLines
         scrollView.backgroundColor = theme.background
         textView.frame.size = scrollView.contentSize
         scrollView.documentView = textView
         addSubview(scrollView)
 
-        if showsStatusBar {
+        if embedsStatusBar {
             statusBar.frame = NSRect(x: 0, y: 0, width: bounds.width, height: barHeight)
             statusBar.autoresizingMask = [.width, .maxYMargin]
             addSubview(statusBar)
@@ -171,8 +164,7 @@ public final class EditorView: NSView, NSTextViewDelegate, @preconcurrency NSTex
 
     private func applyFont() {
         let size = CGFloat(fontSize)
-        let font = configuration.fontName.flatMap { NSFont(name: $0, size: size) }
-            ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+        let font = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
         let metrics = EditorMetrics(font: font)
         let style = NSMutableParagraphStyle()
         style.tabStops = []

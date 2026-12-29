@@ -78,12 +78,7 @@ private let tabs = Indentation(style: .tabs, width: 4)
         ("a|b", tabs, "a\t|b"),
         ("a[bc]d", tabs, "a\t|d"),
         ("|", Indentation(style: .spaces, width: 0), " |"),  // a nonsensical width cannot hang or crash
-    ])
-    func tab(before: String, indentation: Indentation, after: String) {
-        #expect(apply(before) { IndentEngine.tab(in: $0, selection: $1, indentation: indentation) } == after)
-    }
-
-    @Test(arguments: [
+        // A selection spanning lines: those lines are indented.
         ("[a\nb]", spaces4, "[    a\n    b]"),
         ("a[a\nb]b", spaces2, "[  aa\n  bb]"),
         ("[a\nb\n]c", spaces2, "[  a\n  b]\nc"),  // a line the selection only reaches is left alone
@@ -93,7 +88,7 @@ private let tabs = Indentation(style: .tabs, width: 4)
         ("  [a\n\tb]", spaces2, "[    a\n  \tb]"),
         ("[ż\n👍]", tabs, "[\tż\n\t👍]"),
     ])
-    func tabIndentsSelectedLines(before: String, indentation: Indentation, after: String) {
+    func tab(before: String, indentation: Indentation, after: String) {
         #expect(apply(before) { IndentEngine.tab(in: $0, selection: $1, indentation: indentation) } == after)
     }
 
@@ -114,12 +109,7 @@ private let tabs = Indentation(style: .tabs, width: 4)
         ("|", spaces4, nil),
         ("a\n|", spaces4, nil),
         ("a   |", spaces4, nil),  // whitespace that is not leading
-    ] as [(String, Indentation, String?)])
-    func backtab(before: String, indentation: Indentation, after: String?) {
-        #expect(apply(before) { IndentEngine.backtab(in: $0, selection: $1, indentation: indentation) } == after)
-    }
-
-    @Test(arguments: [
+        // A selection spanning lines: those lines are outdented.
         ("[    a\n    b]", spaces4, "[a\nb]"),
         ("    a[a\n  b\n\tc\nd]", spaces4, "[aa\nb\nc\nd]"),
         ("[  a\n  b\n]  c", spaces2, "[a\nb]\n  c"),
@@ -127,32 +117,13 @@ private let tabs = Indentation(style: .tabs, width: 4)
         ("[a\nb]", spaces4, nil),
         ("[\n]", spaces4, nil),
     ] as [(String, Indentation, String?)])
-    func backtabOutdentsSelectedLines(before: String, indentation: Indentation, after: String?) {
+    func backtab(before: String, indentation: Indentation, after: String?) {
         #expect(apply(before) { IndentEngine.backtab(in: $0, selection: $1, indentation: indentation) } == after)
     }
 
-    @Test(arguments: [
-        ("    |", spaces4, "|"),
-        ("        |a", spaces4, "    |a"),
-        ("      |a", spaces4, "    |a"),  // from between stops to the previous stop
-        ("     |a", spaces4, nil),  // one character: the default does the same
-        ("    |    a", spaces4, "|    a"),
-        ("x\n    |a", spaces4, "x\n|a"),
-        ("  |", spaces2, "|"),
-        ("   |", spaces2, nil),
-        ("    |", spaces2, "  |"),
-        // Not leading soft tabs: the text view's default applies.
-        ("|", spaces4, nil),
-        (" |", spaces4, nil),
-        ("a    |", spaces4, nil),
-        ("\t    |", spaces4, nil),
-        ("    |", tabs, nil),
-        ("\t\t|", tabs, nil),
-        ("  [  ]a", spaces4, nil),
-        ("a\n|b", spaces4, nil),
-    ] as [(String, Indentation, String?)])
-    func backspace(before: String, indentation: Indentation, after: String?) {
-        #expect(apply(before) { IndentEngine.backspace(in: $0, selection: $1, indentation: indentation) } == after)
+    @Test func tabWidthDefaultsToIndentWidth() {
+        #expect(Indentation(style: .tabs, width: 8).tabWidth == 8)
+        #expect(Indentation(style: .spaces, width: 2, tabWidth: 8).tabWidth == 8)
     }
 
     @Test func offsetsAreUTF16() {
@@ -167,6 +138,5 @@ private let tabs = Indentation(style: .tabs, width: 4)
         #expect(IndentEngine.newline(in: "ab", selection: outside).range == NSRange(location: 2, length: 0))
         #expect(IndentEngine.tab(in: "ab", selection: outside, indentation: tabs).range == NSRange(location: 2, length: 0))
         #expect(IndentEngine.backtab(in: "ab", selection: outside, indentation: tabs) == nil)
-        #expect(IndentEngine.backspace(in: "ab", selection: outside, indentation: spaces4) == nil)
     }
 }

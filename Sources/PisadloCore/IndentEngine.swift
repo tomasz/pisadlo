@@ -89,24 +89,6 @@ public enum IndentEngine {
         )
     }
 
-    /// Backspace inside leading soft-tab whitespace deletes back to the previous
-    /// indent stop. `nil` anywhere else (and when that is a single character anyway).
-    public static func backspace(in text: NSString, selection: NSRange, indentation: Indentation) -> TextEdit? {
-        guard indentation.style == .spaces, selection.length == 0, selection.location <= text.length else { return nil }
-        let start = lineStart(in: text, at: selection.location)
-        let count = selection.location - start
-        guard count > 1, (start..<selection.location).allSatisfy({ text.character(at: $0) == space }) else { return nil }
-        let width = max(1, indentation.width)
-        let removed = count % width == 0 ? width : count % width
-        guard removed > 1 else { return nil }
-        let location = selection.location - removed
-        return TextEdit(
-            range: NSRange(location: location, length: removed),
-            replacement: "",
-            selection: NSRange(location: location, length: 0)
-        )
-    }
-
     // MARK: - Helpers
 
     private static func clamp(_ range: NSRange, to text: NSString) -> NSRange {

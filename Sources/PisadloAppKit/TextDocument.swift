@@ -53,11 +53,8 @@ final class TextDocument: NSDocument {
         let editor = EditorView(text: initialText ?? "", configuration: configuration)
         initialText = nil
         self.editor = editor
-        // Nothing to compute for a bar that is not shown.
-        if editor.statusBar.superview != nil {
-            editor.onSelectionChange = { [unowned self] in updateStatus() }
-            updateStatus()
-        }
+        editor.onSelectionChange = { [unowned self] in updateStatus() }
+        updateStatus()
         bindWaitKeys()
 
         let window = NSWindow(

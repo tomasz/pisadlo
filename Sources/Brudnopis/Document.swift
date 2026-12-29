@@ -38,15 +38,13 @@ final class Document {
         status = StatusText(text: loaded.text as NSString, utf16Offset: 0, configuration: loaded.configuration)
         // Weak: SwiftUI may keep the view a moment longer than the app keeps the document.
         editor.onTextChange = { [weak self] in if self?.isEdited == false { self?.isEdited = true } }
-        // Nothing to compute for a bar that is not shown.
-        if showsStatusBar { editor.onSelectionChange = { [weak self] in self?.updateStatus() } }
+        editor.onSelectionChange = { [weak self] in self?.updateStatus() }
         editor.onMoveToWindow = { [weak self] in self?.didMoveToWindow() }
         bindWaitKeys()
     }
 
     var configuration: EditorConfiguration { editor.configuration }
     var title: String { fileURL?.lastPathComponent ?? "Untitled" }
-    var showsStatusBar: Bool { configuration.showsStatusBar || configuration.readOnly != nil }
 
     /// Places the insertion point at a 1-based position, as given on the command line.
     func reveal(line: Int?, column: Int?) {

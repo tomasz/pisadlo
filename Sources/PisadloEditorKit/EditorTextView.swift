@@ -31,13 +31,6 @@ public final class EditorTextView: NSTextView {
         apply(IndentEngine.newline(in: content, selection: selectedRange()))
     }
 
-    public override func deleteBackward(_ sender: Any?) {
-        guard let edit = IndentEngine.backspace(in: content, selection: selectedRange(), indentation: indentation) else {
-            return super.deleteBackward(sender)
-        }
-        apply(edit)
-    }
-
     private var content: NSString { textStorage?.mutableString ?? "" }
 
     /// One replacement between `shouldChangeText` and `didChangeText` is one undo step.

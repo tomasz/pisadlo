@@ -30,9 +30,9 @@ public enum TextCodec {
     /// Like git: a NUL in the first 8000 bytes means binary.
     static let binarySniffLength = 8000
 
-    private static let utf8Mark = Data([0xEF, 0xBB, 0xBF])
-    private static let utf16LittleEndianMark = Data([0xFF, 0xFE])
-    private static let utf16BigEndianMark = Data([0xFE, 0xFF])
+    private static let marks: [(mark: Data, encoding: String.Encoding)] = [
+        (Data([0xEF, 0xBB, 0xBF]), .utf8), (Data([0xFF, 0xFE]), .utf16LittleEndian), (Data([0xFE, 0xFF]), .utf16BigEndian),
+    ]
 
     public static func decode(_ data: Data) -> DecodedText {
         let (text, encoding) = decodeBytes(data)
@@ -49,10 +49,7 @@ public enum TextCodec {
     }
 
     private static func decodeBytes(_ data: Data) -> (String, TextEncoding) {
-        let marked: [(mark: Data, encoding: String.Encoding)] = [
-            (utf8Mark, .utf8), (utf16LittleEndianMark, .utf16LittleEndian), (utf16BigEndianMark, .utf16BigEndian),
-        ]
-        for (mark, encoding) in marked where data.starts(with: mark) {
+        for (mark, encoding) in marks where data.starts(with: mark) {
             let body = data.dropFirst(mark.count)
             // Accept only an exact round trip (no odd length, no repaired surrogates).
             if let text = String(data: body, encoding: encoding), text.data(using: encoding) == Data(body) {
@@ -72,11 +69,6 @@ public enum TextCodec {
             throw TextCodecError.unrepresentable(encoding.encoding)
         }
         guard encoding.hasByteOrderMark else { return body }
-        switch encoding.encoding {
-        case .utf8: return utf8Mark + body
-        case .utf16LittleEndian: return utf16LittleEndianMark + body
-        case .utf16BigEndian: return utf16BigEndianMark + body
-        default: return body
-        }
+        return (marks.first { $0.encoding == encoding.encoding }?.mark ?? Data()) + body
     }
 }

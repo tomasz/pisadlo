@@ -56,21 +56,6 @@ import Testing
         #expect(Array(restored.utf8) == Array(original.utf8))
     }
 
-    @Test(arguments: [
-        ("", ""),
-        ("a", "a"),
-        ("a  ", "a"),
-        ("a \t \nb\t\n", "a\nb\n"),
-        ("  \n\t\n", "\n\n"),
-        ("  indented  \n", "  indented\n"),
-        ("a b\tc\n", "a b\tc\n"),
-        (" ", ""),
-        ("ł  \n  ż ", "ł\n  ż"),
-    ])
-    func trimmingTrailingWhitespace(text: String, expected: String) {
-        #expect(SaveTransform.trimmingTrailingWhitespace(text) == expected)
-    }
-
     @Test(arguments: [("", ""), ("a", "a\n"), ("a\n", "a\n"), ("a\n\n", "a\n\n"), ("\n", "\n"), ("a\nb", "a\nb\n")])
     func ensuringFinalNewline(text: String, expected: String) {
         #expect(SaveTransform.ensuringFinalNewline(text) == expected)
