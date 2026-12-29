@@ -23,7 +23,7 @@ final class AppModel: DocumentPresenter {
     @ObservationIgnored private let loader: DocumentLoader
     @ObservationIgnored private lazy var coordinator = SessionCoordinator(presenter: self, activator: Activator())
     // Its own default socket, so both front ends can run side by side.
-    @ObservationIgnored private let server = SocketServer(path: Wire.socketPath(fileName: Wire.brudnopisBundleIdentifier + ".sock"))
+    @ObservationIgnored private let server = SocketServer(path: Wire.socketPath(bundleIdentifier: Wire.brudnopisBundleIdentifier))
     @ObservationIgnored private let activates: Bool
     /// Windows can only be opened through SwiftUI's environment action, which exists
     /// once the `App` body has run; requests that arrive earlier wait here.

@@ -27,13 +27,9 @@ import Testing
         #expect(Wire.percentEncode("ł") == "%C5%82")
     }
 
-    @Test(arguments: ["%", "%4", "%zz", "%00", "%FF", "a%C5"])
+    @Test(arguments: ["%", "%4", "%zz", "%00", "%FF", "a%C5", "%c5%82"])
     func percentDecodingRejectsBadEscapes(text: String) {
         #expect(Wire.percentDecode(text) == nil)
-    }
-
-    @Test func percentDecodingAcceptsLowercaseHex() {
-        #expect(Wire.percentDecode("%c5%82") == "ł")
     }
 
     @Test(arguments: paths)
@@ -131,12 +127,12 @@ import Testing
         #expect(path.hasPrefix("/"))
         #expect(path.utf8.count < 104)  // sizeof(sockaddr_un.sun_path)
         // The per-user cache directory (…/C/), not the temporary one (…/T/), which the system cleans.
-        if getenv(Wire.socketEnvironmentKey) == nil { #expect(path.hasSuffix("/C/" + Wire.socketFileName)) }
+        if getenv(Wire.socketEnvironmentKey) == nil { #expect(path.hasSuffix("/C/io.cudz.pisadlo.sock")) }
     }
 
     @Test func aSecondFrontEndGetsItsOwnSocketNextToTheDefault() {
         guard getenv(Wire.socketEnvironmentKey) == nil else { return }
-        let other = Wire.socketPath(fileName: "other.sock")
+        let other = Wire.socketPath(bundleIdentifier: "other")
         #expect(other != Wire.socketPath())
         #expect(other.hasSuffix("/other.sock"))
     }

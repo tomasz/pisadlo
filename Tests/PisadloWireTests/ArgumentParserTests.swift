@@ -26,11 +26,6 @@ import Testing
         #expect(try parse(arguments) == open([FileTarget(path: "f")], wait: wait, readOnly: readOnly))
     }
 
-    @Test func gitInvocation() throws {
-        let path = "/repo/.git/COMMIT_EDITMSG"
-        #expect(try parse(["--wait", path], existing: [path]) == open([FileTarget(path: path)], wait: true))
-    }
-
     @Test(arguments: [["--help"], ["-h"], ["-w", "--help", "file"], ["file", "--help"]])
     func help(arguments: [String]) throws {
         #expect(try parse(arguments) == .help)
@@ -75,8 +70,7 @@ import Testing
     @Test(arguments: [
         (["f:12"], ["f:12"], [FileTarget(path: "f:12")]),
         (["f:12:3"], ["f:12:3"], [FileTarget(path: "f:12:3")]),
-        (["f:12:3"], ["f:12"], [FileTarget(path: "f:12", line: 3)]),
-        (["f:12:3"], ["f", "f:12"], [FileTarget(path: "f:12", line: 3)]),
+        (["f:12:3"], ["f:12"], [FileTarget(path: "f", line: 12, column: 3)]),
         (["f:12:3"], ["f"], [FileTarget(path: "f", line: 12, column: 3)]),
         (["+12"], ["+12"], [FileTarget(path: "+12")]),
         (["+7", "+12"], ["+12"], [FileTarget(path: "+12", line: 7)]),

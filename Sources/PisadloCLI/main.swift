@@ -41,7 +41,7 @@ func run() -> Never {
         request.files[index].path = absolute(request.files[index].path)
     }
 
-    let connection = connectOrLaunch(socketPath: Wire.socketPath(fileName: bundleIdentifier + ".sock"))
+    let connection = connectOrLaunch(socketPath: Wire.socketPath(bundleIdentifier: bundleIdentifier))
     do throws(ClientError) {
         let outcomes = try Wire.perform(request, on: connection)
         exit((outcomes.allSatisfy { $0 == .finished } ? ExitCode.success : .aborted).rawValue)

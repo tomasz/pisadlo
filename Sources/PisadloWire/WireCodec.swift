@@ -51,13 +51,12 @@ extension Wire {
         switch byte {
         case UInt8(ascii: "0")...UInt8(ascii: "9"): byte - UInt8(ascii: "0")
         case UInt8(ascii: "A")...UInt8(ascii: "F"): byte - UInt8(ascii: "A") + 10
-        case UInt8(ascii: "a")...UInt8(ascii: "f"): byte - UInt8(ascii: "a") + 10
         default: nil
         }
     }
 
     /// A non-negative decimal field; rejects signs, spaces and overflow.
-    fileprivate static func number(_ field: Substring) -> Int? {
+    static func number(_ field: Substring) -> Int? {
         guard !field.isEmpty, field.utf8.allSatisfy({ (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }) else {
             return nil
         }

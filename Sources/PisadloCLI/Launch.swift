@@ -33,18 +33,13 @@ func connectOrLaunch(socketPath: String) -> Int32 {
     // poll from 2 ms, doubling to 50 ms, for at most 10 s.
     var delay: UInt32 = 2000
     var waited: UInt32 = 0
-    var launcherRunning = true
     while waited < 10_000_000 {
         usleep(delay)
         waited += delay
         delay = min(delay * 2, 50000)
         if let descriptor = try? Wire.connect(to: socketPath) { return descriptor }
-        if launcherRunning {
-            var status: Int32 = 0
-            guard waitpid(launcher, &status, WNOHANG) == launcher else { continue }
-            launcherRunning = false
-            if status != 0 { fail("cannot launch \(app)", .unavailable) }
-        }
+        var status: Int32 = 0
+        if waitpid(launcher, &status, WNOHANG) == launcher, status != 0 { fail("cannot launch \(app)", .unavailable) }
     }
     fail("\(app) did not start listening within 10 s", .unavailable)
 }
@@ -99,14 +94,9 @@ private func appBundlePath() -> String? {
         return String(cString: override)
     }
     guard let executablePath else { return nil }
-    let path = Array(executablePath.utf8)
-    let marker = Array(".app/Contents/".utf8)
-    var start = path.count - marker.count
-    while start > 0 {
-        if path[start...].starts(with: marker) {
-            return String(decoding: path[..<(start + 4)], as: UTF8.self)
-        }
-        start -= 1
-    }
-    return nil
+    // The helper is at `X.app/Contents/Helpers/<command>`.
+    let parts = executablePath.split(separator: "/")
+    guard let end = parts.indices.dropLast(2).last(where: { parts[$0].hasSuffix(".app") && parts[$0 + 1] == "Contents" })
+    else { return nil }
+    return "/" + parts[...end].joined(separator: "/")
 }

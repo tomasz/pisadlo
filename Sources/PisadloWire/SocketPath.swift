@@ -2,10 +2,11 @@ import Darwin
 
 extension Wire {
     /// Where the app listens and the CLI connects: `$PISADLO_SOCKET`, or else
-    /// `fileName` in the per-user cache directory. Not the temporary directory next
+    /// `<bundle id>.sock` in the per-user cache directory. Not the temporary directory next
     /// to it: the system removes files it has not seen used for three days from
     /// that one, and a socket does not look used however often it is connected to.
-    public static func socketPath(fileName: String = socketFileName) -> String {
+    public static func socketPath(bundleIdentifier: String = Wire.bundleIdentifier) -> String {
+        let fileName = bundleIdentifier + ".sock"
         if let override = getenv(socketEnvironmentKey), override.pointee != 0 {
             return String(cString: override)
         }

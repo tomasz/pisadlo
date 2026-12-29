@@ -7,11 +7,6 @@ public enum Wire {
     /// Sent as the first line of every request (`pisadlo 1`); the app rejects other versions.
     public static let version = 1
 
-    /// File name of Pisadło's socket inside the per-user cache directory
-    /// (`confstr(_CS_DARWIN_USER_CACHE_DIR)`; why not the temporary one: `socketPath`).
-    /// Each app's is its bundle id plus `.sock`.
-    public static let socketFileName = bundleIdentifier + ".sock"
-
     /// Environment variable overriding the socket path (tests).
     public static let socketEnvironmentKey = "PISADLO_SOCKET"
 
