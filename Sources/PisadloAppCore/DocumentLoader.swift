@@ -69,13 +69,19 @@ public struct DocumentLoader: Sendable {
         return text
     }
 
-    /// The indentation `load` would give a file with this text at `fileURL`: what a
-    /// document continues with after Save As.
-    public func indentation(of text: String, at fileURL: URL) -> Indentation {
-        indentation(
-            kind: DocumentKind(fileName: fileURL.lastPathComponent), text: text,
-            editorConfig: EditorConfigProperties.resolve(for: fileURL, fileSystem: fileSystem), settings: settingsStore.load()
-        )
+    /// For Save As: `configuration` with the indentation and the save rules that `load`
+    /// would give a file with this text at `fileURL`.
+    public func configuration(
+        _ configuration: EditorConfiguration, for text: String, movedTo fileURL: URL
+    ) -> EditorConfiguration {
+        var content = TextCodec.decode(Data())
+        content.text = text
+        let opened = document(content, fileURL: fileURL, isNew: false, readOnly: nil).configuration
+        var moved = configuration
+        moved.indentation = opened.indentation
+        moved.trimsTrailingWhitespace = opened.trimsTrailingWhitespace
+        moved.insertsFinalNewline = opened.insertsFinalNewline
+        return moved
     }
 
     private func document(
