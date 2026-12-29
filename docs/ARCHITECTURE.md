@@ -91,7 +91,7 @@ numbers on a visible desktop.
 Brudnopis shows the same editor view 10 to 19 ms later (two runs of
 `make bench`; 8 to 13 %): that is what loading SwiftUI and building the scene,
 the hosting view and the menus cost on top of the AppKit launch both share. Its
-executable is about 940 KB.
+executable is about 750 KB.
 
 Where an empty file's 130 ms go: 4 ms to `main`, 4 ms composition root and
 socket, 45 ms `NSApplication.shared`, 27 ms `finishLaunching`, 2 ms loading,
@@ -111,7 +111,7 @@ Decisions, each measured against the same build:
 | LTO (`-lto=llvm-thin`, `llvm-full`) | does not link: SwiftPM's per-module object link fails | No |
 | `-dead_strip` | already passed by SwiftPM for release; adding it changes nothing | Nothing to add |
 
-Pisadło's release executable is about 790 KB and links no SwiftUI.
+Pisadło's release executable is about 650 KB and links no SwiftUI.
 
 ## Brudnopis, the SwiftUI front end
 
