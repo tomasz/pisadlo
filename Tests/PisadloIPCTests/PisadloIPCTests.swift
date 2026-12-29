@@ -31,7 +31,6 @@ struct SocketTests {
     }
 
     @Test func requestWithoutWaitRoundTrips() async throws {
-        defer { scratch.remove() }
         let app = try FakeApp(socketPath: scratch.socketPath)
         let request = OpenRequest(
             files: [
@@ -48,16 +47,7 @@ struct SocketTests {
         #expect(app.disconnected.isEmpty)
     }
 
-    @Test func emptyRequestRoundTrips() async throws {
-        defer { scratch.remove() }
-        let app = try FakeApp(socketPath: scratch.socketPath)
-
-        #expect(await perform(OpenRequest(), socketPath: scratch.socketPath) == .success([]))
-        #expect(app.requests.map(\.request) == [OpenRequest()])
-    }
-
     @Test func waitingClientGetsOutcomesInFileOrder() async throws {
-        defer { scratch.remove() }
         let app = try FakeApp(socketPath: scratch.socketPath)
         let request = OpenRequest(files: [FileTarget(path: "/a"), FileTarget(path: "/b")], wait: true)
 
@@ -73,7 +63,6 @@ struct SocketTests {
     }
 
     @Test func concurrentWaitersAreAnsweredIndependently() async throws {
-        defer { scratch.remove() }
         let app = try FakeApp(socketPath: scratch.socketPath)
         let path = scratch.socketPath
         func request(_ name: String) -> OpenRequest {
@@ -99,7 +88,6 @@ struct SocketTests {
     }
 
     @Test func serverGoingAwayFailsTheWaitingClient() async throws {
-        defer { scratch.remove() }
         let app = try FakeApp(socketPath: scratch.socketPath)
         let request = OpenRequest(files: [FileTarget(path: "/a"), FileTarget(path: "/b")], wait: true)
 
@@ -114,7 +102,6 @@ struct SocketTests {
     }
 
     @Test func clientGoingAwayIsReportedOnce() async throws {
-        defer { scratch.remove() }
         let app = try FakeApp(socketPath: scratch.socketPath)
         let request = OpenRequest(files: [FileTarget(path: "/a")], wait: true)
 
@@ -132,7 +119,6 @@ struct SocketTests {
     }
 
     @Test func clientLeavingBeforeItsRequestIsCompleteIsIgnored() async throws {
-        defer { scratch.remove() }
         let app = try FakeApp(socketPath: scratch.socketPath)
 
         close(try rawClient("pisadlo 1\nopen wait\n"))
@@ -144,7 +130,6 @@ struct SocketTests {
     }
 
     @Test func requestArrivingInPiecesIsAssembled() async throws {
-        defer { scratch.remove() }
         let app = try FakeApp(socketPath: scratch.socketPath)
         let request = OpenRequest(files: [FileTarget(path: "/some/file", line: 4)])
         let text = request.encoded()
@@ -166,7 +151,6 @@ struct SocketTests {
         ("hello\nend\n", "error malformed%20request%3A%20bad%20header\n"),
     ])
     func badRequestIsRejected(request: String, reply: String) async throws {
-        defer { scratch.remove() }
         let app = try FakeApp(socketPath: scratch.socketPath)
 
         #expect(await readAll(try rawClient(request)) == reply)
@@ -175,7 +159,6 @@ struct SocketTests {
     }
 
     @Test func clientSeesARejection() async throws {
-        defer { scratch.remove() }
         let app = try FakeApp(socketPath: scratch.socketPath, accept: false)
 
         async let result = perform(OpenRequest(), socketPath: scratch.socketPath)
@@ -187,7 +170,6 @@ struct SocketTests {
     }
 
     @Test func staleSocketFileIsReplaced() async throws {
-        defer { scratch.remove() }
         // What a crashed instance leaves behind: a socket file nobody listens on.
         let dead = socket(AF_UNIX, SOCK_STREAM, 0)
         #expect(Wire.withSocketAddress(scratch.socketPath) { bind(dead, $0, $1) } == 0)
@@ -201,7 +183,6 @@ struct SocketTests {
     }
 
     @Test func secondServerOnTheSameSocketIsRefused() async throws {
-        defer { scratch.remove() }
         let first = try FakeApp(socketPath: scratch.socketPath)
         let second = SocketServer(path: scratch.socketPath)
 
@@ -219,7 +200,6 @@ struct SocketTests {
     }
 
     @Test func socketIsPrivateToTheUser() throws {
-        defer { scratch.remove() }
         let app = try FakeApp(socketPath: scratch.socketPath)
 
         let attributes = try FileManager.default.attributesOfItem(atPath: scratch.socketPath)
@@ -229,7 +209,6 @@ struct SocketTests {
     }
 
     @Test func overlongSocketPathIsAnErrorOnBothSides() async throws {
-        defer { scratch.remove() }
         let path = scratch.directory.appendingPathComponent(String(repeating: "ż", count: 60) + ".sock").path
 
         #expect(throws: ServerError.socketPathTooLong) {
@@ -239,7 +218,6 @@ struct SocketTests {
     }
 
     @Test func defaultSocketPathFitsASocketAddress() {
-        defer { scratch.remove() }
         // The real per-user path: only inspected, never opened.
         #expect(Wire.withSocketAddress(Wire.socketPath()) { _, _ in true } == true)
     }

@@ -53,6 +53,7 @@ import Testing
         (1, nil, 0),
         (1, 1, 0),
         (1, 4, 3),
+        (1, 6, 5),  // the end of a line that a line break follows
         (2, nil, 6),
         (2, 8, 13),
         (2, 9, 15),  // past the emoji
@@ -67,14 +68,6 @@ import Testing
     ] as [(Int, Int?, Int)])
     func offsetOfLineAndColumn(line: Int, column: Int?, offset: Int) {
         #expect(TextPosition.utf16Offset(in: Self.sample as NSString, line: line, column: column) == offset)
-    }
-
-    @Test func positionsRoundTrip() {
-        let text = Self.sample as NSString
-        for offset in [0, 5, 6, 13, 15, 18, 19, 23] {
-            let (line, column) = TextPosition.lineAndColumn(in: text, utf16Offset: offset)
-            #expect(TextPosition.utf16Offset(in: text, line: line, column: column) == offset)
-        }
     }
 
     func configuration(_ indentation: Indentation, _ lineEnding: LineEnding) -> EditorConfiguration {

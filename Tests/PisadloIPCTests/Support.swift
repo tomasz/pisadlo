@@ -1,28 +1,25 @@
 import Foundation
 import PisadloIPC
 
-/// A private directory per test in the per-user temporary directory. Deliberately
-/// short: a socket path must fit the 103 bytes of `sockaddr_un`, which `$TMPDIR` may not.
-struct Scratch {
+/// A private directory per test, removed when the suite instance that owns it goes.
+/// Deliberately short: a socket path must fit the 103 bytes of `sockaddr_un`, and
+/// `temporaryDirectory` is the per-user directory whatever `$TMPDIR` says.
+final class Scratch: Sendable {
     let directory: URL
 
     init() throws {
-        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
-        confstr(_CS_DARWIN_USER_TEMP_DIR, &buffer, buffer.count)
-        let name = "pisadlo-" + UUID().uuidString.prefix(8)
-        let userTemp = String(decoding: buffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
         // The real path (/private/var/…), so that it equals what `getcwd` reports to the CLI.
-        guard let real = realpath(userTemp, nil) else { throw CocoaError(.fileNoSuchFile) }
+        guard let real = realpath(FileManager.default.temporaryDirectory.path, nil) else { throw CocoaError(.fileNoSuchFile) }
         defer { free(real) }
-        directory = URL(fileURLWithPath: String(cString: real)).appendingPathComponent(name)
+        directory = URL(fileURLWithPath: String(cString: real)).appendingPathComponent("pisadlo-" + UUID().uuidString.prefix(8))
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
     }
 
-    var socketPath: String { directory.appendingPathComponent("s.sock").path }
-
-    func remove() {
+    deinit {
         try? FileManager.default.removeItem(at: directory)
     }
+
+    var socketPath: String { directory.appendingPathComponent("s.sock").path }
 }
 
 /// A `SocketServer` that records what arrives, standing in for the app.
@@ -94,7 +91,6 @@ func runCLI(
     scratch: Scratch,
     socketPath: String? = nil,
     app: String? = nil,
-    currentDirectory: URL? = nil,
     command: String = "pisadlo"
 ) async throws -> CLIResult {
     // SwiftPM puts executables next to the test bundle.
@@ -109,7 +105,7 @@ func runCLI(
         process.executableURL = copy
     }
     process.arguments = arguments
-    process.currentDirectoryURL = currentDirectory ?? scratch.directory
+    process.currentDirectoryURL = scratch.directory
     var environment = ProcessInfo.processInfo.environment
     environment[Wire.socketEnvironmentKey] = socketPath ?? scratch.socketPath
     environment[Wire.appEnvironmentKey] = app ?? scratch.directory.appendingPathComponent("Missing.app").path

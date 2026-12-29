@@ -14,7 +14,6 @@ struct CLITests {
     }
 
     @Test func helpAndVersion() async throws {
-        defer { scratch.remove() }
         let help = try await runCLI(["--help"], scratch: scratch)
         #expect(help.status == 0)
         #expect(help.output.hasPrefix("usage: pisadlo"))
@@ -26,7 +25,6 @@ struct CLITests {
     }
 
     @Test func theFileNamedBrudnopisServesBrudnopis() async throws {
-        defer { scratch.remove() }
         let result = try await runCLI(["--bogus"], scratch: scratch, command: "brudnopis")
         #expect(result.status == 2)
         #expect(result.errors.hasPrefix("brudnopis: "))
@@ -35,7 +33,6 @@ struct CLITests {
 
     @Test(arguments: [["--bogus"], ["--wait"], ["+12"]])
     func usageErrorExitsWith2(arguments: [String]) async throws {
-        defer { scratch.remove() }
         let result = try await runCLI(arguments, scratch: scratch)
 
         #expect(result.status == 2)
@@ -45,7 +42,6 @@ struct CLITests {
     }
 
     @Test func missingAppExitsWith3WithoutWaiting() async throws {
-        defer { scratch.remove() }
         let start = ContinuousClock.now
         let result = try await runCLI(["file.txt"], scratch: scratch)
 
@@ -56,7 +52,6 @@ struct CLITests {
     }
 
     @Test func appThatCannotBeLaunchedExitsWith3() async throws {
-        defer { scratch.remove() }
         // An existing directory that is not an application: `open` refuses it.
         let result = try await runCLI(["file.txt"], scratch: scratch, app: scratch.directory.path)
 
@@ -65,7 +60,6 @@ struct CLITests {
     }
 
     @Test func overlongSocketPathExitsWith3() async throws {
-        defer { scratch.remove() }
         let path = scratch.directory.appendingPathComponent(String(repeating: "x", count: 120)).path
         let result = try await runCLI(["file.txt"], scratch: scratch, socketPath: path)
 
@@ -74,7 +68,6 @@ struct CLITests {
     }
 
     @Test func sendsAbsolutePathsAndPositions() async throws {
-        defer { scratch.remove() }
         let app = try FakeApp(socketPath: scratch.socketPath)
         let existing = scratch.directory.appendingPathComponent("has:12")
         try Data().write(to: existing)
@@ -99,7 +92,6 @@ struct CLITests {
     }
 
     @Test func noArgumentsSendsAnEmptyRequest() async throws {
-        defer { scratch.remove() }
         let app = try FakeApp(socketPath: scratch.socketPath)
 
         #expect(try await runCLI([], scratch: scratch).status == 0)
@@ -117,7 +109,6 @@ struct CLITests {
     }
 
     @Test func waitExitsWith0WhenEveryFileFinished() async throws {
-        defer { scratch.remove() }
         let result = try await waitRun { _, connection in
             connection.send(.closed(index: 0, outcome: .finished))
             connection.send(.closed(index: 1, outcome: .finished))
@@ -129,7 +120,6 @@ struct CLITests {
     }
 
     @Test func waitExitsWith1WhenAFileWasAborted() async throws {
-        defer { scratch.remove() }
         let result = try await waitRun { _, connection in
             connection.send(.closed(index: 1, outcome: .aborted))
             connection.send(.closed(index: 0, outcome: .finished))
@@ -141,7 +131,6 @@ struct CLITests {
     }
 
     @Test func waitExitsWith1WhenTheAppGoesAway() async throws {
-        defer { scratch.remove() }
         let result = try await waitRun { app, connection in
             connection.send(.closed(index: 0, outcome: .finished))
             app.server.stop()
@@ -152,7 +141,6 @@ struct CLITests {
     }
 
     @Test func rejectionExitsWith3() async throws {
-        defer { scratch.remove() }
         let app = try FakeApp(socketPath: scratch.socketPath, accept: false)
 
         async let result = runCLI(["file.txt"], scratch: scratch)

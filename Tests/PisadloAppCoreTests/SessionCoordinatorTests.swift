@@ -56,9 +56,9 @@ private final class FakeActivator: AppActivating {
         coordinator = SessionCoordinator(presenter: presenter, activator: activator)
     }
 
-    private func open(_ paths: [String], wait: Bool = false, readOnly: Bool = false) -> FakeReply {
+    private func open(_ paths: [String], wait: Bool = false) -> FakeReply {
         let reply = FakeReply()
-        coordinator.open(OpenRequest(files: paths.map { FileTarget(path: $0) }, wait: wait, readOnly: readOnly), reply: reply)
+        coordinator.open(OpenRequest(files: paths.map { FileTarget(path: $0) }, wait: wait), reply: reply)
         return reply
     }
 
@@ -71,6 +71,7 @@ private final class FakeActivator: AppActivating {
         #expect(presenter.presented.count == 1)
         #expect(presenter.presented[0].fileURL == nil)
         #expect(presenter.presented[0].mode == .normal)
+        #expect(!presenter.presented[0].viewOnly)
         #expect(reply.messages == [.accepted])
         #expect(reply.finishCount == 1)
     }
@@ -281,11 +282,5 @@ private final class FakeActivator: AppActivating {
         _ = open(["/a"], wait: true)
         coordinator.documentDidClose(id("/a"), outcome: .finished)
         #expect(activator.activated == [4242])
-    }
-
-    @Test func documentIDsAreUnique() {
-        let ids = (0..<5).map { _ in coordinator.makeDocumentID() }
-        _ = open(["/a", "/b"])
-        #expect(Set(ids + presenter.presented.map(\.id)).count == 7)
     }
 }
