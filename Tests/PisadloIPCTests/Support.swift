@@ -28,7 +28,7 @@ final class FakeApp {
     let server: SocketServer
     private(set) var requests: [(request: OpenRequest, connection: ClientConnection)] = []
     private(set) var disconnected: [ClientConnection] = []
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private let changes = Changes()
 
     /// - Parameter accept: answer `ok` to every request, and finish those that do not wait.
     init(socketPath: String, accept: Bool = true) throws {
@@ -40,23 +40,33 @@ final class FakeApp {
                     connection.send(.accepted)
                     if !request.wait { connection.finish() }
                 }
-                wake()
+                changes.notify()
             },
             onDisconnect: { [unowned self] connection in
                 disconnected.append(connection)
-                wake()
+                changes.notify()
             }
         )
     }
 
     /// Suspends until `condition` holds; it is re-checked after every server event.
     func until(_ condition: () -> Bool) async {
+        await changes.until(condition)
+    }
+}
+
+/// Waiting for a condition that only changes with a `notify()`.
+@MainActor
+final class Changes {
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func until(_ condition: () -> Bool) async {
         while !condition() {
             await withCheckedContinuation { waiters.append($0) }
         }
     }
 
-    private func wake() {
+    func notify() {
         let waiting = waiters
         waiters = []
         waiting.forEach { $0.resume() }
@@ -84,8 +94,19 @@ struct CLIResult {
     var errors: String
 }
 
-/// Runs the built `pisadlo` binary, or a copy of it named `command`. `PISADLO_APP` always points at a missing
+/// SwiftPM puts executables next to the test bundle.
+let builtCLI = Bundle(for: FakeApp.self).bundleURL.deletingLastPathComponent().appendingPathComponent("pisadlo")
+
+/// The environment of a CLI under test. `PISADLO_APP` always points at a missing
 /// bundle unless given, so no test can launch a real app.
+func cliEnvironment(_ scratch: Scratch, socketPath: String? = nil, app: String? = nil) -> [String: String] {
+    ProcessInfo.processInfo.environment.merging([
+        Wire.socketEnvironmentKey: socketPath ?? scratch.socketPath,
+        Wire.appEnvironmentKey: app ?? scratch.directory.appendingPathComponent("Missing.app").path,
+    ]) { $1 }
+}
+
+/// Runs the built `pisadlo` binary, or a copy of it named `command`.
 func runCLI(
     _ arguments: [String],
     scratch: Scratch,
@@ -93,22 +114,26 @@ func runCLI(
     app: String? = nil,
     command: String = "pisadlo"
 ) async throws -> CLIResult {
-    // SwiftPM puts executables next to the test bundle.
-    let products = Bundle(for: FakeApp.self).bundleURL.deletingLastPathComponent()
-
-    let process = Process()
-    process.executableURL = products.appendingPathComponent("pisadlo")
+    var executable = builtCLI
     if command != "pisadlo" {
         // A copy, not a symlink: the CLI goes by the name of the file it really is.
-        let copy = scratch.directory.appendingPathComponent(command)
-        try FileManager.default.copyItem(at: products.appendingPathComponent("pisadlo"), to: copy)
-        process.executableURL = copy
+        executable = scratch.directory.appendingPathComponent(command)
+        try FileManager.default.copyItem(at: builtCLI, to: executable)
     }
+    return try await run(
+        executable, arguments, in: scratch.directory,
+        environment: cliEnvironment(scratch, socketPath: socketPath, app: app)
+    )
+}
+
+/// Runs a process to its end, off the main actor's back: the server under test lives there.
+func run(
+    _ executable: URL, _ arguments: [String], in directory: URL, environment: [String: String]
+) async throws -> CLIResult {
+    let process = Process()
+    process.executableURL = executable
     process.arguments = arguments
-    process.currentDirectoryURL = scratch.directory
-    var environment = ProcessInfo.processInfo.environment
-    environment[Wire.socketEnvironmentKey] = socketPath ?? scratch.socketPath
-    environment[Wire.appEnvironmentKey] = app ?? scratch.directory.appendingPathComponent("Missing.app").path
+    process.currentDirectoryURL = directory
     process.environment = environment
     let output = Pipe()
     let errors = Pipe()
@@ -126,7 +151,7 @@ func runCLI(
         }
     }
     guard !process.isRunning, process.processIdentifier != 0 else { throw CocoaError(.fileNoSuchFile) }
-    // The CLI prints a few lines at most, far below the pipe buffer, so reading after exit is safe.
+    // The CLI and git print a few lines at most, far below the pipe buffer, so reading after exit is safe.
     return CLIResult(
         status: process.terminationStatus,
         output: String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self),
