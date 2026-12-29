@@ -82,4 +82,4 @@ $(APPS:%=e2e-%): e2e-%:
 	PISADLO_E2E=$* swift test --filter PisadloE2ETests
 
 clean:
-	rm -rf .build build dist
+	rm -rf .build build

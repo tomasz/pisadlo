@@ -7,12 +7,11 @@ struct FrontEnd: Sendable, CustomTestStringConvertible {
     /// The make target, and the name of the bundled CLI.
     var command: String
     var bundleName: String
-    var executable: String
 
     /// The apps named in PISADLO_E2E: `make e2e-<app>` names one, `make e2e` runs each in turn.
     static let all = [
-        FrontEnd(command: "pisadlo", bundleName: "Pisadło.app", executable: "Pisadlo"),
-        FrontEnd(command: "brudnopis", bundleName: "Brudnopis.app", executable: "Brudnopis"),
+        FrontEnd(command: "pisadlo", bundleName: "Pisadło.app"),
+        FrontEnd(command: "brudnopis", bundleName: "Brudnopis.app"),
     ].filter { ProcessInfo.processInfo.environment["PISADLO_E2E"] == $0.command }
 
     var testDescription: String { bundleName }
@@ -59,14 +58,8 @@ final class Session {
 
     /// Starts the app directly; the cold-launch test lets the CLI do it instead.
     private func startApp() throws {
-        let process = Process()
-        process.executableURL = frontEnd.bundle.appendingPathComponent("Contents/MacOS/\(frontEnd.executable)")
-        process.arguments = ["-PisadloLaunchedByCLI", "YES"]
-        process.environment = environment
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        app = process
+        let executable = try #require(Bundle(url: frontEnd.bundle)?.executableURL, "no app bundle at \(frontEnd.bundle.path)")
+        app = try start(executable, ["-PisadloLaunchedByCLI", "YES"], in: directory, environment: environment)
         try #require(poll { self.automation("app") != nil }, "the app did not start listening")
     }
 

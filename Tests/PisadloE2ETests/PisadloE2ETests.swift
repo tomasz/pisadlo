@@ -4,9 +4,7 @@ import Testing
 /// End-to-end tests drive the assembled debug app bundles through the real CLI,
 /// so they run only from `make e2e-<app>`, which builds one and names it in PISADLO_E2E.
 /// One app at a time: every test starts and quits its own.
-let e2eEnabled = !FrontEnd.all.isEmpty
-
-@Suite(.enabled(if: e2eEnabled), .serialized, .timeLimit(.minutes(2)))
+@Suite(.enabled(if: !FrontEnd.all.isEmpty), .serialized, .timeLimit(.minutes(2)))
 struct EndToEnd {
     @Test(arguments: FrontEnd.all)
     func coldLaunchThenWarmOpen(frontEnd: FrontEnd) throws {

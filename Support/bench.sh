@@ -1,13 +1,12 @@
 #!/bin/sh
 # Launch time of the app bundle: process start -> first window's first frame, as
 # reported by the app itself (PISADLO_BENCH, see Sources/PisadloEditorKit/Benchmark.swift).
-# usage: bench.sh <app executable> [runs]   Extra app arguments: $BENCH_ARGS.
+# usage: bench.sh <app executable> <runs>
 set -eu
 exe=$1
-runs=${2:-20}
-dir=$(dirname "$0")/../build/bench
+runs=$2
+dir=$(cd "$(dirname "$0")/.." && pwd)/build/bench
 mkdir -p "$dir"
-dir=$(cd "$dir" && pwd)
 
 : > "$dir/empty.txt"
 # About 1 MB, 16k lines.
@@ -17,8 +16,7 @@ printf 'Subject line\n\nBody.\n' > "$dir/COMMIT_EDITMSG"
 measure() {
     i=0
     while [ "$i" -lt "$runs" ]; do
-        # shellcheck disable=SC2086
-        PISADLO_BENCH=$2 PISADLO_SOCKET="$dir/bench.sock" "$exe" ${BENCH_ARGS:-}
+        PISADLO_BENCH=$2 PISADLO_SOCKET="$dir/bench.sock" "$exe"
         i=$((i + 1))
     done | sort -n | awk -v name="$1" '
         { ms[NR] = $1 }
