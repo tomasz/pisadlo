@@ -61,8 +61,8 @@ flags, wait semantics, indent rules) follow BBEdit and Zed; none of their code i
 
 Everything before the first window is on the critical path; everything else is deferred.
 
-1. `main.swift` creates the delegate (the composition root) and starts listening
-   on the socket before it creates `NSApplication`, so that a CLI that launched
+1. `main.swift` starts `warmUp` (EditorKit) on another thread, creates the
+   delegate (the composition root) and starts listening on the socket before it creates `NSApplication`, so that a CLI that launched
    the app can connect and leave its request while AppKit starts up.
 2. Documents arrive from the socket or from Launch Services (`open`, Finder,
    drag and drop). Both build the same `TextDocument`:
@@ -78,28 +78,34 @@ Everything before the first window is on the critical path; everything else is d
 (`PISADLO_BENCH`). The numbers are milliseconds from process start to the end
 of the first run-loop turn that leaves a window on screen.
 
-Measured on an M-series Mac, macOS 27.3, medians of 15 to 20 runs; run-to-run
-noise is about ±2 ms. The session's screen was locked during these runs, so the
-frame was committed but not composited; expect somewhat different absolute
-numbers on a visible desktop.
+Measured on an M5 Pro, macOS 27.3, with the screen unlocked, medians of 40 to
+50 launches; half the interquartile range is 3 to 8 ms. The first frame waits
+for the display's next refresh (every 8 ms at 120 Hz), so launches started one
+right after another fall into 8 ms steps: put a random pause between them, or a
+smaller gain does not show.
 
 | | empty file | commit message | 1 MB, 16k lines |
 | --- | --- | --- | --- |
-| Pisadło (AppKit) | 128 ms | 132 ms | 138 ms |
-| Brudnopis (SwiftUI) | 141 ms | 142 ms | 152 ms |
+| Pisadło (AppKit) | 145 ms | 141 ms | 142 ms |
+| Brudnopis (SwiftUI) | 148 ms | 153 ms | 157 ms |
 
-Brudnopis shows the same editor view 10 to 19 ms later (two runs of
-`make bench`; 8 to 13 %): that is what loading SwiftUI and building the scene,
-the hosting view and the menus cost on top of the AppKit launch both share. Its
-executable is about 750 KB.
+Brudnopis shows the same editor view 3 to 15 ms later: that is what loading
+SwiftUI and building the scene, the hosting view and the menus cost on top of
+the AppKit launch both share. Its executable is about 750 KB.
 
-Where an empty file's 130 ms go: 4 ms to `main`, 4 ms composition root and
+Where an empty file's time went, measured earlier with the screen locked and
+without `warmUp` (130 ms): 4 ms to `main`, 4 ms composition root and
 socket, 45 ms `NSApplication.shared`, 27 ms `finishLaunching`, 2 ms loading,
 15 ms editor view, 13 ms window, 21 ms first layout, draw and commit. About
 three quarters is AppKit starting up, which no build flag or design choice
 here changes.
 
-Decisions, each measured against the same build:
+Most of `NSApplication.shared` is spent waiting for the window server, with the
+processor idle. `warmUp` uses that time for what the first window would
+otherwise load on the main thread.
+
+Decisions, each measured against the same build (the last row with the screen
+unlocked, the others with it locked):
 
 | Question | Numbers (empty / commit / 1 MB) | Decision |
 | --- | --- | --- |
@@ -110,6 +116,7 @@ Decisions, each measured against the same build:
 | `-Osize` (empty / 1 MB) | 131 / 146 against 131 / 143 with `-O`, binary the same size | No |
 | LTO (`-lto=llvm-thin`, `llvm-full`) | does not link: SwiftPM's per-module object link fails | No |
 | `-dead_strip` | already passed by SwiftPM for release; adding it changes nothing | Nothing to add |
+| Load the graphics driver, a symbol and the font on another thread? | Pisadło 151 / 151 / 156 without, 145 / 141 / 142 with; Brudnopis 161 / 163 / 171 without, 148 / 153 / 157 with | Yes (`warmUp`). Also warming image types, text layout or drawing gained nothing more |
 
 Pisadło's release executable is about 650 KB and links no SwiftUI.
 

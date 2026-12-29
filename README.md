@@ -2,7 +2,7 @@
 
 Pisadło is the lightest possible native macOS plain-text editor: built to be
 git's editor and a quick file previewer, and to be on screen before you notice
-it launching (about 130 ms from process start to first window on an Apple
+it launching (about 140 ms from process start to first window on an Apple
 silicon Mac). It is the system text view in a window, with a line-number
 gutter, a status bar and, for commit messages, the 72- and 50-column guides.
 There is no syntax highlighting, no settings window and no theme: fonts and
