@@ -77,22 +77,19 @@ final class Document {
         panel.directoryURL = fileURL?.deletingLastPathComponent()
         panel.beginSheetModal(for: window) { [self] response in
             guard response == .OK, let url = panel.url else { return }
-            saveAs(to: url)
+            write(to: url)
         }
     }
 
-    func saveAs(to url: URL) {
-        guard write(to: url) else { return }
-        editor.indentation = loader.indentation(of: editor.text, at: url)
-    }
-
-    /// Saves in place through `DocumentLoader`. A failure is shown and reported as `false`.
+    /// Saves in place through `DocumentLoader`, or as `newURL`. A failure is shown and reported as `false`.
     @discardableResult
-    func write(to url: URL? = nil) -> Bool {
-        guard let url = url ?? fileURL else { return false }
+    func write(to newURL: URL? = nil) -> Bool {
+        guard let url = newURL ?? fileURL else { return false }
+        let saved = newURL.map { loader.configuration(configuration, for: editor.text, movedTo: $0) } ?? configuration
         do {
-            savedText = try loader.save(editor.text, to: url, configuration: configuration)
+            savedText = try loader.save(editor.text, to: url, configuration: saved)
             editor.adopt(savedText: savedText)
+            editor.configuration = saved
             fileURL = url
             isEdited = false
             return true

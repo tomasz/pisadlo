@@ -331,8 +331,9 @@ its resolved `EditorConfiguration`:
   are shown as U+FFFD instead of turning the whole message into ISO Latin 1.
 - `FileSystem.write` overwrites in place, so links, permissions and the path git handed out survive.
 - Save As (and the first save of an untitled document) resolves the indentation
-  again, for the new path, once the file is written. Every other row keeps what
-  was decided when the document was opened, until it is opened again.
+  and both save rules again, for the new path, before it writes; if the write fails
+  they stay as they were. Every other row keeps what was decided when the document
+  was opened, until it is opened again.
 - Directories and devices are refused (`DocumentError.notAFile`); a path where
   nothing exists is an empty document created on save.
 

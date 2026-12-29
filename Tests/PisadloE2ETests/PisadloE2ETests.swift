@@ -355,6 +355,34 @@ struct EndToEnd {
         }
     }
 
+    /// An empty context line of a patch is a single space: trimming it corrupts the patch.
+    @Test(arguments: FrontEnd.all)
+    func saveAsFollowsTheSaveRulesOfTheNewPath(frontEnd: FrontEnd) throws {
+        try Session.run(frontEnd) { session in
+            _ = try session.file(".editorconfig", "root = true\n[*]\ntrim_trailing_whitespace = true\n")
+            let notes = try session.file("notes.txt", "@@\n \n+x\n")
+            #expect(try session.exitCode(of: session.cli(notes.path)) == 0)
+            _ = try session.opened(notes, mode: "normal")
+
+            let patch = session.directory.appendingPathComponent("change.patch")
+            session.automation("saveas", notes.path, patch.path)
+            try #require(poll { session.state(patch)?["edited"] == "0" }, "Save As did not save")
+            #expect(try String(contentsOf: patch, encoding: .utf8) == "@@\n \n+x\n")
+
+            // Later saves too.
+            try session.type("a", in: patch)
+            try session.key("cmd+s", in: patch)
+            try #require(poll { session.state(patch)?["edited"] == "0" }, "Cmd+S did not save")
+            #expect(try String(contentsOf: patch, encoding: .utf8) == "a@@\n \n+x\n")
+
+            // And back to a path where trailing whitespace is trimmed.
+            let trimmed = session.directory.appendingPathComponent("trimmed.txt")
+            session.automation("saveas", patch.path, trimmed.path)
+            try #require(poll { session.state(trimmed)?["edited"] == "0" }, "Save As did not save")
+            #expect(try String(contentsOf: trimmed, encoding: .utf8) == "a@@\n\n+x\n")
+        }
+    }
+
     @Test(arguments: FrontEnd.all)
     func windowsDoNotCoverEachOther(frontEnd: FrontEnd) throws {
         try Session.run(frontEnd) { session in

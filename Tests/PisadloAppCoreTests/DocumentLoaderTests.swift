@@ -100,25 +100,37 @@ import Testing
         #expect(try load("/p/Makefile").configuration.indentation == Indentation(style: .spaces, width: 2))
     }
 
-    @Test(arguments: [
-        ("/p/two/file.txt", Indentation(style: .spaces, width: 2)),
-        ("/p/two/Makefile", Indentation(style: .spaces, width: 2)),
-        ("/p/Makefile", Indentation(style: .tabs, width: 4)),
-        ("/p/file.txt", Indentation(style: .spaces, width: 3, tabWidth: 4)),
-    ])
-    func indentationForANewPathIsWhatOpeningItGives(path: String, expected: Indentation) throws {
-        fileSystem.set(Data("[*]\nindent_style = space\nindent_size = 2\n".utf8), at: "/p/two/.editorconfig")
-        let text = "a:\n   b: 1\n   c: 2\n"
-        #expect(loader.indentation(of: text, at: URL(fileURLWithPath: path)) == expected)
-        #expect(try load(path, text).configuration.indentation == expected)
-    }
+    // MARK: Save As
 
-    @Test func indentationForANewPathFallsBackToSettings() {
-        let loader = DocumentLoader(fileSystem: fileSystem, settingsStore: store {
-            $0.insertSpaces = false
-            $0.indentWidth = 8
-        })
-        #expect(loader.indentation(of: "plain\n", at: URL(fileURLWithPath: "/p/a.txt")) == Indentation(style: .tabs, width: 8))
+    @Test(arguments: [
+        ("/p/two/file.txt", Indentation(style: .spaces, width: 2), true, false),
+        ("/p/two/Makefile", Indentation(style: .spaces, width: 2), true, false),
+        ("/p/two/a.patch", Indentation(style: .spaces, width: 2), false, false),
+        ("/p/Makefile", Indentation(style: .tabs, width: 4), false, true),
+        ("/p/file.txt", Indentation(style: .spaces, width: 3, tabWidth: 4), false, true),
+    ])
+    func saveAsTakesIndentationAndSaveRulesFromTheNewPath(
+        path: String, indentation: Indentation, trims: Bool, insertsFinalNewline: Bool
+    ) throws {
+        let rules = "indent_style = space\nindent_size = 2\ntrim_trailing_whitespace = true\ninsert_final_newline = false\n"
+        fileSystem.set(Data("[*]\n\(rules)end_of_line = lf\ncharset = utf-8\n".utf8), at: "/p/two/.editorconfig")
+        let text = "a:\n   b: 1\n   c: 2\n"
+        // Differs from what the new path gives in everything: only three things may change.
+        let before = EditorConfiguration(
+            indentation: Indentation(style: .tabs, width: 7), lineEnding: .crlf, encoding: TextEncoding(hasByteOrderMark: true),
+            trimsTrailingWhitespace: !trims, insertsFinalNewline: !insertsFinalNewline, fontName: "Menlo", fontSize: 20,
+            wrapsLines: false, showsLineNumbers: false, showsStatusBar: false, guideColumn: 72, subjectColumn: 50, readOnly: nil
+        )
+        var expected = before
+        expected.indentation = indentation
+        expected.trimsTrailingWhitespace = trims
+        expected.insertsFinalNewline = insertsFinalNewline
+        #expect(loader.configuration(before, for: text, movedTo: URL(fileURLWithPath: path)) == expected)
+
+        let opened = try load(path, text).configuration
+        #expect(opened.indentation == indentation)
+        #expect(opened.trimsTrailingWhitespace == trims)
+        #expect(opened.insertsFinalNewline == insertsFinalNewline)
     }
 
     // MARK: Line endings, encodings, save options

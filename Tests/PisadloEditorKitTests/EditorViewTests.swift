@@ -224,7 +224,7 @@ private struct Harness {
         harness.textView.setSelectedRange(NSRange(location: 1, length: 2))
         var edits = 0
         harness.editor.onTextChange = { edits += 1 }
-        harness.editor.indentation = Indentation(style: .tabs, width: 8)
+        harness.editor.configuration.indentation = Indentation(style: .tabs, width: 8)
         #expect(edits == 0)
         #expect(harness.editor.text == "ab  ")
         #expect(harness.textView.selectedRange() == NSRange(location: 1, length: 2))
