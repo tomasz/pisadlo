@@ -6,15 +6,16 @@ private let carriageReturn = UInt8(ascii: "\r")
 extension LineEnding {
     /// The terminator of `text`: CRLF when every line break is one, `nil` when it has
     /// no line breaks, otherwise LF. LF is also the answer for a file that mixes the
-    /// two, whose CRs then stay in the text as characters (`TextCodec.decode`).
+    /// two, or has a CR before a CRLF: its CRs then stay in the text as characters
+    /// (`TextCodec.decode`).
     public static func detect(in text: String) -> LineEnding? {
         var lf = 0, crlf = 0
-        var afterCarriageReturn = false
+        var carriageReturns = 0
         for byte in text.utf8 {
             if byte == lineFeed {
-                if afterCarriageReturn { crlf += 1 } else { lf += 1 }
+                if carriageReturns == 1 { crlf += 1 } else { lf += 1 }
             }
-            afterCarriageReturn = byte == carriageReturn
+            carriageReturns = byte == carriageReturn ? carriageReturns + 1 : 0
         }
         if lf == 0, crlf == 0 { return nil }
         return lf == 0 ? .crlf : .lf

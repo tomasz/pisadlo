@@ -66,7 +66,7 @@ import Testing
         #expect(try TextCodec.encode(decoded.text, encoding: decoded.encoding, lineEnding: .crlf) == bytes)
     }
 
-    @Test(arguments: ["a\nb\nc\r\nd\n", "a\r\nb\r\nc\nd\r\n", "a\r\nb\n", "\n\r\n"])
+    @Test(arguments: ["a\nb\nc\r\nd\n", "a\r\nb\r\nc\nd\r\n", "a\r\nb\n", "\n\r\n", "a\r\r\nb\r\n"])
     func mixedLineEndingsAreKeptByteForByte(original: String) throws {
         let decoded = TextCodec.decode(Data(original.utf8))
         #expect(Array(decoded.text.utf8) == Array(original.utf8))

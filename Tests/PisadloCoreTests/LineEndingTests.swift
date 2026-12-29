@@ -12,7 +12,7 @@ import Testing
         ("a\r\nb\r\nc\n", .lf),
         ("a\nb\nc\r\n", .lf),
         ("a\r\nb\n", .lf),
-        ("\r\r\n", .crlf),
+        ("a\r\r\nb\r\n", .lf),
         ("\n\r", .lf),
         ("\n\r\n", .lf),
         ("zażółć\r\ngęślą\r\n", .crlf),
