@@ -19,7 +19,7 @@ final class TextDocument: NSDocument {
 
     let id: DocumentID
     private(set) var configuration: EditorConfiguration {
-        didSet { editor?.indentation = configuration.indentation }
+        didSet { editor?.configuration = configuration }
     }
     var mode: DocumentMode { didSet { bindWaitKeys() } }
     private(set) var editor: EditorView?
@@ -79,11 +79,11 @@ final class TextDocument: NSDocument {
         // NSDocument declares this nonisolated for asynchronous saving, which is not enabled here.
         try MainActor.assumeIsolated {
             guard let editor else { return }
-            let adopted = editor.adopt(savedText: try loader.save(editor.text, to: url, configuration: configuration))
             // NSDocument sets `fileURL` after this: an untitled document still has none.
-            if saveOperation == .saveAsOperation || fileURL == nil {
-                configuration.indentation = loader.indentation(of: editor.text, at: url)
-            }
+            let moves = saveOperation == .saveAsOperation || fileURL == nil
+            let saved = moves ? loader.configuration(configuration, for: editor.text, movedTo: url) : configuration
+            let adopted = editor.adopt(savedText: try loader.save(editor.text, to: url, configuration: saved))
+            configuration = saved
             guard adopted else { return }
             // The adopted edit counts as a change when its undo group closes, which is
             // after the save has cleared the change count: clear it once more then.
