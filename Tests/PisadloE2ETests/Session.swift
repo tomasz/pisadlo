@@ -48,7 +48,7 @@ final class Session {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
     }
 
-    /// Runs `body` with a session and always quits the app afterwards, however it was started.
+    /// Runs `body` with a session and always ends the app afterwards, however it was started.
     static func run(_ frontEnd: FrontEnd, startApp: Bool = true, _ body: (Session) throws -> Void) throws {
         let session = try Session(frontEnd)
         defer { session.stop() }
@@ -64,12 +64,17 @@ final class Session {
     }
 
     private func stop() {
-        let pid = app?.processIdentifier ?? automation("app")?["pid"].flatMap { pid_t($0) }
-        _ = automation("quit")
-        if let pid, !poll(timeout: 5, { self.app.map { !$0.isRunning } ?? (kill(pid, 0) != 0) }) {
-            kill(pid, SIGKILL)
-        }
+        killApp()
         try? FileManager.default.removeItem(at: directory)
+    }
+
+    /// Ends the app without a word, like a crash. Also how every test ends: quitting takes
+    /// longer, and asks if a test left something unsaved. Quitting has tests of its own.
+    func killApp() {
+        guard let pid = app?.processIdentifier ?? automation("app")?["pid"].flatMap({ pid_t($0) }) else { return }
+        kill(pid, SIGKILL)
+        _ = poll(timeout: 5) { self.app.map { !$0.isRunning } ?? (kill(pid, 0) != 0) }
+        app = nil
     }
 
     func file(_ name: String, _ content: Data) throws -> URL {

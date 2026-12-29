@@ -398,7 +398,7 @@ except end-to-end.
   `brudnopis`), which `make e2e-<app>` does after building that app's debug
   bundle; `make e2e` is one after the other. Each test has its own directory in the per-user
   temporary directory, with its files and its socket, and its own app instance
-  (`Session`), which it quits when done (and kills if that fails); tests run one
+  (`Session`), which it kills when done; tests run one
   at a time. The app is started directly, except in the cold-launch test, where
   the CLI starts it. What is covered is the list of tests in
   `PisadloE2ETests.swift`; the real `git commit` there runs with the CLI as
