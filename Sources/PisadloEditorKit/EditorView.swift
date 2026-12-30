@@ -100,6 +100,15 @@ public final class EditorView: NSView, NSTextViewDelegate {
         }
         let selected = textView.selectedRange()
         let start = moved(selected.location)
+        // An undo group of its own that ends here, not with the event: typing that follows
+        // must not be in it, or it would not count as a change since the save.
+        let undoManager = textView.undoManager
+        undoManager?.groupsByEvent = false
+        undoManager?.beginUndoGrouping()
+        defer {
+            undoManager?.endUndoGrouping()
+            undoManager?.groupsByEvent = true
+        }
         textView.apply(
             TextEdit(
                 range: NSRange(location: prefix, length: old.length - prefix - suffix),

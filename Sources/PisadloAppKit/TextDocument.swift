@@ -82,22 +82,18 @@ final class TextDocument: NSDocument {
             // NSDocument sets `fileURL` after this: an untitled document still has none.
             let moves = saveOperation == .saveAsOperation || fileURL == nil
             let saved = moves ? loader.configuration(configuration, for: editor.text, movedTo: url) : configuration
-            let adopted = editor.adopt(savedText: try loader.save(editor.text, to: url, configuration: saved))
+            editor.adopt(savedText: try loader.save(editor.text, to: url, configuration: saved))
             configuration = saved
             // Typing that went on would join the undo group from before the save, and not count as a change.
             editor.textView.breakUndoCoalescing()
-            guard adopted else { return }
-            // The adopted edit counts as a change when its undo group closes, which is
-            // after the save has cleared the change count: clear it once more then.
-            NotificationCenter.default.addObserver(
-                self, selector: #selector(adoptedEditWasCounted), name: .NSUndoManagerDidCloseUndoGroup, object: undoManager
-            )
         }
     }
 
-    @objc private func adoptedEditWasCounted() {
-        NotificationCenter.default.removeObserver(self, name: .NSUndoManagerDidCloseUndoGroup, object: undoManager)
-        if !isClosed { updateChangeCount(.changeCleared) }
+    /// NSDocument keeps changes made during a save. Here that is only the adopted edit: the
+    /// save runs on the main thread from start to end, so nobody can type meanwhile.
+    override func updateChangeCount(withToken changeCountToken: Any, for saveOperation: NSDocument.SaveOperationType) {
+        super.updateChangeCount(withToken: changeCountToken, for: saveOperation)
+        updateChangeCount(.changeCleared)
     }
 
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
@@ -124,8 +120,6 @@ final class TextDocument: NSDocument {
                 if let window = windowForSheet { presentError(error, modalFor: window, delegate: nil, didPresent: nil, contextInfo: nil) }
                 return
             }
-            // Saved, whatever the edit adopted from the save still has to tell the change count.
-            updateChangeCount(.changeCleared)
             close()
         }
     }

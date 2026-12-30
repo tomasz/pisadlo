@@ -100,6 +100,41 @@ struct EndToEnd {
         }
     }
 
+    /// A save that itself changes the text must not hide what is typed next: closing
+    /// would then lose it without asking.
+    @Test(arguments: FrontEnd.all, ["cmd+s", "saveas"])
+    func typingAfterASaveThatChangedTheTextIsUnsaved(frontEnd: FrontEnd, save: String) throws {
+        try Session.run(frontEnd) { session in
+            // No final newline: the save adds one.
+            var file = try session.file("notes.txt", "one")
+            #expect(try session.exitCode(of: session.cli(file.path)) == 0)
+            _ = try session.opened(file, mode: "normal")
+            var typed = ""
+            if save == "saveas" {
+                // Nothing typed before: the save's own edit is the only one.
+                let copy = session.directory.appendingPathComponent("copy.txt")
+                session.automation("saveas", file.path, copy.path)
+                file = copy
+            } else {
+                typed = "a"
+                try session.type(typed, in: file)
+                try session.key(save, in: file)
+            }
+            try #require(poll { session.text(file) == typed + "one\n" && session.state(file)?["edited"] == "0" }, "not saved")
+
+            session.automation("type", file.path, "b")
+            try #require(poll { session.text(file) == typed + "bone\n" }, "the text was not typed")
+            #expect(poll(timeout: 3) { session.state(file)?["edited"] == "1" })
+            try session.key("cmd+w", in: file)
+            try #require(poll(timeout: 3) { session.state(file)?["sheet"] == "1" }, "closing did not ask")
+            // Leave nothing that would hold up quitting.
+            try #require(session.automation("button", file.path, "Cancel") != nil)
+            try #require(poll { session.state(file)?["sheet"] == "0" }, "the sheet did not go away")
+            try session.key("cmd+s", in: file)
+            #expect(poll { session.state(file)?["edited"] == "0" })
+        }
+    }
+
     /// What the user typed is still there, and so is the client, when a save fails.
     @Test(arguments: FrontEnd.all)
     func aFailedSaveKeepsTheDocumentAndTheClient(frontEnd: FrontEnd) throws {
