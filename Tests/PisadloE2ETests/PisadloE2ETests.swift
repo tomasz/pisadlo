@@ -6,8 +6,8 @@ import Testing
 /// One app at a time: every test starts and quits its own.
 @Suite(.enabled(if: !FrontEnd.all.isEmpty), .serialized, .timeLimit(.minutes(2)))
 struct EndToEnd {
-    /// Experiment, not to be merged: is it AppKit's "reopen windows?" question after a crash
-    /// that blocks the app, and does the fix (off while `NoFix` is set) end that? CI only: it writes the app's defaults.
+    /// Experiment, not to be merged: does an `open` that outlives its session start the app
+    /// again, for a socket that is gone, and does waiting for it (`fixed`) end that? CI only.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CI"] != nil), arguments: FrontEnd.all)
     func experiment(frontEnd: FrontEnd) throws {
         func shell(_ script: String) throws -> String {
@@ -20,26 +20,30 @@ struct EndToEnd {
         }
         let executable = try #require(Bundle(url: frontEnd.bundle)?.executablePath)
         for fixed in [false, true] {
-            _ = try shell("defaults \(fixed ? "delete" : "write") io.cudz.\(frontEnd.command) NoFix \(fixed ? "" : "-bool YES")")
-            let end = Date(timeIntervalSinceNow: fixed ? 90 : 60)
-            var rounds = 0, isStuck = false
+            let end = Date(timeIntervalSinceNow: fixed ? 120 : 90)
+            var rounds = 0, late = 0, isStuck = false
             while Date() < end, !isStuck {
                 try Session.run(frontEnd, startApp: false) { session in
                     rounds += 1
                     let files = try (0..<3).map { try session.file("\($0).txt", "x\n") }
                     for file in files { _ = try session.cli("--wait", file.path) }
-                    guard !poll(timeout: 5, { files.allSatisfy { session.state($0) != nil } }) else { return }
+                    guard !poll(timeout: 5, { files.allSatisfy { session.state($0) != nil } }) else {
+                        let launchers = try shell("pgrep -lf 'PISADLO_SOCKET=\(session.directory.path)'").split(separator: "\n")
+                        if !launchers.isEmpty { late += 1 }
+                        if fixed { _ = poll { (try? shell("pgrep -f 'PISADLO_SOCKET=\(session.directory.path)'")) == "" } }
+                        return
+                    }
                     isStuck = true
                     print("EXPERIMENT fixed \(fixed): stuck in round \(rounds), opened \(files.map { session.state($0) != nil })")
                     let pids = try shell("pgrep -f '^\(executable)'").split(separator: "\n")
                     for pid in pids {
-                        print("EXPERIMENT sample\n\(try shell("sample \(pid) 1 -mayDie | sed -n '/Call graph/,/Total number/p' | head -70 | cut -c1-200"))")
-                        print("EXPERIMENT same coalition\n\(try shell("ps -axo pid,ppid,command | awk '$1 > \(pid) - 5 && $1 < \(pid) + 8' | cut -c1-200"))")
+                        print("EXPERIMENT session \(session.directory.path)")
+                        print("EXPERIMENT app \(try shell("ps -Eww -o pid,etime,command -p \(pid) | tr ' ' '\\n' | grep -E 'PISADLO|MacOS|^[0-9:]+$'; lsof -aU -p \(pid)"))")
                         kill(pid_t(pid)!, SIGKILL)
                     }
                 }
             }
-            print("EXPERIMENT fixed \(fixed): \(rounds) rounds, stuck \(isStuck)")
+            print("EXPERIMENT fixed \(fixed): \(rounds) rounds, \(late) with an open still running, stuck \(isStuck)")
         }
         print("EXPERIMENT end")
     }

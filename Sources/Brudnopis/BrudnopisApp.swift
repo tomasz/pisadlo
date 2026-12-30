@@ -6,7 +6,6 @@ import SwiftUI
 enum Main {
     @MainActor
     static func main() {
-        if !UserDefaults.standard.bool(forKey: "NoFix") { UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true]) }
         // Listening comes first, as in the AppKit front end: a CLI that launched the
         // app can connect while SwiftUI is still creating NSApplication.
         AppModel.shared.listen()
