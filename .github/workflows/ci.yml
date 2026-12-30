@@ -55,3 +55,22 @@ jobs:
       # Opens real windows, so it needs the runner's desktop session.
       - name: test-e2e
         run: make e2e-${{ matrix.app }}
+
+  # Not a required check: red means measurably slower, and whether that is worth it is a decision.
+  bench:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The parent is the baseline: for a pull request's merge commit, the target branch.
+          fetch-depth: 2
+          persist-credentials: false
+      - name: compare-speed
+        run: make bench ROUNDS=40
+      - name: write-summary
+        if: always()
+        run: cat build/bench/report.md >> "$GITHUB_STEP_SUMMARY"

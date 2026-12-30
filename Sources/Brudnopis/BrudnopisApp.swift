@@ -46,10 +46,6 @@ struct BrudnopisApp: App {
 /// What SwiftUI has no scene or modifier for: files from Finder, and quitting.
 @MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate {
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        AppModel.shared.didFinishLaunching()
-    }
-
     func application(_ application: NSApplication, open urls: [URL]) {
         urls.forEach { AppModel.shared.open($0) }
     }

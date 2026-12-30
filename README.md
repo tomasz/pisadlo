@@ -125,13 +125,14 @@ documents opened afterwards.
     make brudnopis    build/Brudnopis.app, likewise
     make check        both bundles, and that their binaries link only what they may
     make e2e          end-to-end tests: debug apps driven through the real command
-    make bench        launch time, process start to first window (RUNS=20)
+    make bench        speed compared with a baseline commit (BASE=main ROUNDS=20)
     make clean
 
-`check`, `e2e`, `bench`, `install` and `uninstall` also exist per app
+`check`, `e2e`, `install` and `uninstall` also exist per app
 (`check-pisadlo`, `e2e-brudnopis`, ...). `make e2e` opens windows, without
 taking focus, in private app instances on their own socket, so it can run next
-to the app you are using.
+to the app you are using. `make bench` opens windows that do take focus: leave
+the machine alone while it runs.
 
 How it is built, the wire protocol between command and app, and what launch
 costs: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

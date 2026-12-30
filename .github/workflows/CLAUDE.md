@@ -9,7 +9,8 @@ They hold for every workflow here. A new workflow copies the nearest existing on
 - Step: always named, kebab-case, `<verb>` or `<verb>-<object>` (`checkout`, `run-claude`).
   The same step has the same name in every workflow.
 - `main`'s ruleset requires the checks `build`, `pisadlo`, `brudnopis`, `analyze` and
-  `dependency-review` by job name. Rename the job and the ruleset together.
+  `dependency-review` by job name. Rename the job and the ruleset together. `bench` is
+  not among them: docs/ARCHITECTURE.md, "Benchmark".
 - `claude-code-triage` listens for `ci` by workflow name.
 
 ## Hardening

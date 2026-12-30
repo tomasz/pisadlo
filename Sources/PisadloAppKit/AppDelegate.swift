@@ -13,12 +13,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let documents: DocumentController
     private let coordinator: SessionCoordinator
     private let server = SocketServer()
-    private let benchmarkFile = Benchmark.file
     /// The CLI started us and its request follows: no untitled window at launch.
     private var expectsRequest = UserDefaults.standard.bool(forKey: String(Wire.launchedByCLIArgument.dropFirst()))
 
     override init() {
-        var activates = benchmarkFile == nil
+        var activates = true
         #if DEBUG
         if getenv("PISADLO_BACKGROUND") != nil { activates = false }
         #endif
@@ -64,17 +63,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         CFRunLoopAddObserver(CFRunLoopGetMain(), whenIdle, .commonModes)
     }
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        guard let benchmarkFile else { return }
-        documents.present(DocumentPresentation(
-            id: coordinator.makeDocumentID(), fileURL: benchmarkFile.isEmpty ? nil : URL(fileURLWithPath: benchmarkFile)
-        ))
-        Benchmark.reportFirstWindow()
-    }
-
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool {
         defer { expectsRequest = false }
-        return !expectsRequest && benchmarkFile == nil
+        return !expectsRequest
     }
 
     func applicationWillTerminate(_ notification: Notification) {

@@ -10,7 +10,7 @@ final class DocumentController: NSDocumentController, DocumentPresenter {
     private let loader: DocumentLoader
     private let activates: Bool
 
-    /// - Parameter activates: `false` keeps the app in the background (benchmarks, automation).
+    /// - Parameter activates: `false` keeps the app in the background (automation).
     init(loader: DocumentLoader, activates: Bool) {
         self.loader = loader
         self.activates = activates

@@ -24,7 +24,7 @@ PisadloAppCore ──► PisadloCore ◄── PisadloEditorKit ──► Pisadl
 | PisadloIPC | The app side of the wire protocol: `SocketServer`, `ClientConnection` | Dispatch, Darwin, PisadloWire |
 | PisadloAppCore | Use cases: `SessionCoordinator` (open requests, wait bookkeeping), `DocumentLoader` (load, save, editor configuration resolution). Reaches the UI only through ports | Foundation, Core, Wire |
 | PisadloTestSupport | In-memory fakes of the Core ports; linked by test targets only | Foundation, Core |
-| PisadloEditorKit | The `NSTextView`-based editor view (gutter, guides, status bar, indent keys); the AppKit helpers both front ends need: `Activator`, `Benchmark`, and in DEBUG builds `Automation` | AppKit, Core, Wire (percent-encoding, for `Automation`) |
+| PisadloEditorKit | The `NSTextView`-based editor view (gutter, guides, status bar, indent keys); the AppKit helpers both front ends need: `Activator`, and in DEBUG builds `Automation` | AppKit, Core, Wire (percent-encoding, for `Automation`) |
 | PisadloAppKit | Pisadło, the AppKit front end: `NSDocument` subclasses, programmatic menu, `main.swift` | AppKit, AppCore, EditorKit, IPC |
 | Brudnopis | Brudnopis, the SwiftUI front end: SwiftUI `App`, `WindowGroup` and commands around EditorKit's view (`NSViewRepresentable`) | SwiftUI, AppCore, EditorKit, IPC |
 | PisadloCLI | The command of either app: `pisadlo`, or `brudnopis` when the file is named so | PisadloWire only |
@@ -74,9 +74,9 @@ Everything before the first window is on the critical path; everything else is d
 
 ### Launch time
 
-`make bench`: see `Support/bench.sh` and `Benchmark` in EditorKit
-(`PISADLO_BENCH`). The numbers are milliseconds from process start to the end
-of the first run-loop turn that leaves a window on screen.
+These numbers explain the design; to judge a change, use `make bench` (below).
+They are milliseconds from process start to the end of the first run-loop turn
+that left a window on screen, as the app itself reported them (a hook since removed).
 
 Measured on an M-series Mac, macOS 27.3, medians of 15 to 20 runs; run-to-run
 noise is about ±2 ms. The session's screen was locked during these runs, so the
@@ -88,8 +88,8 @@ numbers on a visible desktop.
 | Pisadło (AppKit) | 128 ms | 132 ms | 138 ms |
 | Brudnopis (SwiftUI) | 141 ms | 142 ms | 152 ms |
 
-Brudnopis shows the same editor view 10 to 19 ms later (two runs of
-`make bench`; 8 to 13 %): that is what loading SwiftUI and building the scene,
+Brudnopis shows the same editor view 10 to 19 ms later (two
+measurements; 8 to 13 %): that is what loading SwiftUI and building the scene,
 the hosting view and the menus cost on top of the AppKit launch both share. Its
 executable is about 750 KB.
 
@@ -112,6 +112,39 @@ Decisions, each measured against the same build:
 | `-dead_strip` | already passed by SwiftPM for release; adding it changes nothing | Nothing to add |
 
 Pisadło's release executable is about 650 KB and links no SwiftUI.
+
+### Benchmark
+
+`make bench [BASE=<commit>] [ROUNDS=<n>]` (`Support/bench/`) builds a baseline
+commit beside the working tree, runs both on the same machine and prints a table.
+The default baseline is the merge base with `origin/main`, or the previous commit
+when there is nothing on top of it. It measures from the outside, so the apps
+carry no benchmark code and any commit that has both bundles can be the baseline:
+
+| | From, to |
+| --- | --- |
+| launch | starting the command with no app running, to the app's window in the window server's list |
+| running | the same with the app running, for a commit message and a 1 MB file; the new window replaces the one the file had |
+| `pisadlo --version` | process start to exit: the command alone |
+| the core | decoding, indentation, line index, position, `.editorconfig`, at 1 KB and 1 MB; left out if the baseline's core has another API |
+
+The two builds alternate run by run, and a round's result is the median change
+between neighbouring runs, because a machine's noise comes in spells that hit
+both. "Slower" means that the whole 99.7 % interval of the median over the rounds
+(sign test) is above zero. With some 18 rows, about one comparison in forty of a
+commit with itself will still show a slower row by chance.
+
+CI runs it for every pull request against the target branch. What GitHub's
+hosted runners can see (40 rounds, interval half-widths):
+
+| | Commit against itself | Deliberate slowdown |
+| --- | --- | --- |
+| command, core | ± 3 to 12 % | 0.3 ms in the command and a second pass over the text in decoding: all five rows found, no other |
+| windows | ± 12 to 40 % | 10 ms of drawing (some 10 %): not found; 100 ms: found with the app running, not at launch (20 rounds) |
+
+So the `bench` job turns red when something is slower but is not a required
+check: it cannot vouch for launch time, and a slower row may be a price worth
+paying. Judge launch time on a real Mac with nothing else running.
 
 ## Brudnopis, the SwiftUI front end
 
