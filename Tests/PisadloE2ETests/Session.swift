@@ -69,6 +69,12 @@ final class Session {
     /// Ends the app without a word, like a crash. Also how every test ends: quitting takes
     /// longer, and asks if a test left something unsaved. Quitting has tests of its own.
     func killApp() {
+        // An `open` of ours still under way would start the app again after this, listening on
+        // this session's socket, and the next session would get that app instead of its own.
+        if app == nil {
+            let pgrep = URL(fileURLWithPath: "/usr/bin/pgrep")
+            _ = poll { (try? self.exitCode(of: self.start(pgrep, ["-f", "PISADLO_SOCKET=\(self.socket)"], in: self.directory, environment: [:]))) == 1 }
+        }
         guard let pid = app?.processIdentifier ?? automation("app")?["pid"].flatMap({ pid_t($0) }) else { return }
         kill(pid, SIGKILL)
         _ = poll(timeout: 5) { self.app.map { !$0.isRunning } ?? (kill(pid, 0) != 0) }
