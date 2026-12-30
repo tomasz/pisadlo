@@ -6,50 +6,38 @@ import Testing
 /// One app at a time: every test starts and quits its own.
 @Suite(.enabled(if: !FrontEnd.all.isEmpty), .serialized, .timeLimit(.minutes(2)))
 struct EndToEnd {
-    /// Experiment, not to be merged: simultaneous launches right after a crash, and what is
-    /// left when a file does not open.
-    @Test(arguments: FrontEnd.all, 0..<4)
-    func experiment(frontEnd: FrontEnd, round: Int) throws {
-        var failures = 0
-        for index in 0..<45 {
+    /// Experiment, not to be merged: launches with several clients, close together, and what the
+    /// app went through when a file does not open.
+    @Test(arguments: FrontEnd.all.filter { $0.command == "brudnopis" }, ["crash", "plain", "one request"])
+    func experiment(frontEnd: FrontEnd, scenario: String) throws {
+        let end = Date(timeIntervalSinceNow: 95)
+        var rounds = 0, failures = 0, stuck = 0
+        while Date() < end, stuck < 3, rounds < 70 {
             try Session.run(frontEnd, startApp: false) { session in
-                func client(_ path: String) throws -> (Process, Pipe) {
-                    let (process, errors) = (Process(), Pipe())
-                    process.executableURL = frontEnd.cli
-                    process.arguments = ["--wait", path]
-                    process.environment = session.environment
-                    process.standardInput = FileHandle.nullDevice
-                    process.standardOutput = FileHandle.nullDevice
-                    process.standardError = errors
-                    try process.run()
-                    return (process, errors)
+                if scenario == "crash" {
+                    let zero = try session.file("zero.txt", "x\n")
+                    _ = try session.cli("--wait", zero.path)
+                    guard poll(timeout: 5, { session.state(zero) != nil }) else { return stuck += 1 }
+                    session.killApp()
                 }
-                let zero = try session.file("zero.txt", "x\n")
-                _ = try client(zero.path)
-                guard poll(timeout: 8, { session.state(zero) != nil }) else { return print("EXPERIMENT \(round).\(index): single launch did not open") }
-                session.killApp()
-
-                let files = try ["first.txt", "second.txt", "third.txt"].map { try session.file($0, "x\n") }
-                let clients = try files.map { try client($0.path) }
-                if poll(timeout: 4, { files.allSatisfy { session.state($0) != nil } }) { return }
-                failures += 1
-                let ps = Process(), out = Pipe()
-                ps.executableURL = URL(fileURLWithPath: "/bin/ps")
-                ps.arguments = ["-axo", "pid,lstart,command"]
-                ps.standardOutput = out
-                try ps.run()
-                let lines = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n")
-                print("EXPERIMENT \(round).\(index): app \(session.automation("app") ?? [:])")
-                for (file, (process, errors)) in zip(files, clients) {
-                    let isRunning = process.isRunning
-                    if isRunning { process.terminate(); process.waitUntilExit() }
-                    let text = String(decoding: errors.fileHandleForReading.availableData, as: UTF8.self)
-                    print("EXPERIMENT   \(file.lastPathComponent) open=\(session.state(file) != nil) client running=\(isRunning) status=\(process.terminationStatus) \(text)")
+                rounds += 1
+                let files = try (0..<4).map { try session.file("\($0).txt", "x\n") }
+                if scenario == "one request" {
+                    _ = try session.start(frontEnd.cli, ["--wait"] + files.map(\.path), in: session.directory, environment: session.environment)
+                } else {
+                    for file in files {
+                        _ = try session.cli("--wait", file.path)
+                        usleep(UInt32(rounds % 10) * 5000)
+                    }
                 }
-                for line in lines where line.contains(frontEnd.bundleName) { print("EXPERIMENT   ps \(line)") }
+                let opened = poll(timeout: 4) { files.allSatisfy { session.state($0) != nil } }
+                if !opened { failures += 1 }
+                if !opened || rounds <= 3 {
+                    print("EXPERIMENT \(scenario) \(rounds) \(opened ? "opened" : "FAILED"): \(session.automation("trace")?["trace"] ?? "no answer")")
+                }
             }
         }
-        print("EXPERIMENT round \(round): \(failures) of 45 failed")
+        print("EXPERIMENT \(scenario): \(failures) of \(rounds) failed, \(stuck) stuck")
     }
 
     @Test(arguments: FrontEnd.all)

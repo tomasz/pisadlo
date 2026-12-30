@@ -24,6 +24,7 @@ struct BrudnopisApp: App {
         // The only place the action can be read outside a window.
         let _ = model.openWindow = openWindow
         WindowGroup(for: Int.self) { $id in
+            let _ = model.note("content\(id ?? -1)")
             if let id {
                 if let document = model.document(DocumentID(id)) { DocumentWindow(document: document) }
             } else {
@@ -46,6 +47,9 @@ struct BrudnopisApp: App {
 /// What SwiftUI has no scene or modifier for: files from Finder, and quitting.
 @MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) { AppModel.shared.note("willFinish") }
+    func applicationDidFinishLaunching(_ notification: Notification) { AppModel.shared.note("didFinish") }
+
     func application(_ application: NSApplication, open urls: [URL]) {
         urls.forEach { AppModel.shared.open($0) }
     }

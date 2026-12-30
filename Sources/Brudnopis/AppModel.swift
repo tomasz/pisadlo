@@ -27,6 +27,7 @@ final class AppModel: DocumentPresenter {
     /// once the `App` body has run; requests that arrive earlier wait here.
     @ObservationIgnored var openWindow: OpenWindowAction? {
         didSet {
+            note("body(\(unopened.map(\.rawValue)))")
             unopened.forEach { openWindow?(value: $0.rawValue) }
             unopened = []
         }
@@ -55,7 +56,8 @@ final class AppModel: DocumentPresenter {
         }
         #if DEBUG
         server.onAutomation = { [unowned self] fields in
-            Automation.run(fields, documentCount: documents.count) { url in
+            if fields.first == "trace" { return "ok trace=\(Wire.percentEncode(trace + "| documents \(documents.count) without window \(documents.filter { $0.editor.window == nil }.map(\.id.rawValue)) windows \(NSApp.windows.count)"))" }
+            return Automation.run(fields, documentCount: documents.count) { url in
                 document(at: url).map { document in
                     var automated = Automation.Document(
                         editor: document.editor, isEdited: document.isEdited, mode: "\(document.mode)", saveAs: { document.write(to: $0) }
@@ -146,7 +148,15 @@ final class AppModel: DocumentPresenter {
         return documents.first { $0.fileURL?.standardizedFileURL.path == path }
     }
 
+    /// Experiment, not to be merged.
+    @ObservationIgnored private(set) var trace = ""
+    private static let start = DispatchTime.now().uptimeNanoseconds
+    func note(_ event: String) {
+        trace += "\((DispatchTime.now().uptimeNanoseconds - Self.start) / 1_000_000):\(event) "
+    }
+
     private func show(_ id: DocumentID) {
+        note("show\(id.rawValue)\(openWindow == nil ? "early" : "")")
         if let openWindow { openWindow(value: id.rawValue) } else { unopened.append(id) }
     }
 
