@@ -6,9 +6,9 @@ import Testing
 /// One app at a time: every test starts and quits its own.
 @Suite(.enabled(if: !FrontEnd.all.isEmpty), .serialized, .timeLimit(.minutes(2)))
 struct EndToEnd {
-    /// Experiment, not to be merged: after a number of crashes, `open` stops launching the app.
-    /// What state is everything in then, and what gets it out of it?
-    @Test(arguments: FrontEnd.all)
+    /// Experiment, not to be merged: is it AppKit's "reopen windows?" question after a crash
+    /// that blocks the app, and does the fix (off while `NoFix` is set) end that? CI only: it writes the app's defaults.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CI"] != nil), arguments: FrontEnd.all)
     func experiment(frontEnd: FrontEnd) throws {
         func shell(_ script: String) throws -> String {
             let process = Process(), output = Pipe()
@@ -18,42 +18,30 @@ struct EndToEnd {
             try process.run()
             return String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         }
-        let name = frontEnd.command == "pisadlo" ? "Pisad" : "Brudnopis"
-        let ps = "ps -axo pid,ppid,stat,etime,command | grep -E '\(name)|/usr/bin/open' | grep -v grep | cut -c1-230"
-        let end = Date(timeIntervalSinceNow: 60)
-        var rounds = 0, isStuck = false
-        while Date() < end, !isStuck {
-            try Session.run(frontEnd, startApp: false) { session in
-                rounds += 1
-                let files = try (0..<4).map { try session.file("\($0).txt", "x\n") }
-                _ = try session.cli("--wait", files[0].path)
-                guard poll(timeout: 4, { session.state(files[0]) != nil }) else {
+        let executable = try #require(Bundle(url: frontEnd.bundle)?.executablePath)
+        for fixed in [false, true] {
+            _ = try shell("defaults \(fixed ? "delete" : "write") io.cudz.\(frontEnd.command) NoFix \(fixed ? "" : "-bool YES")")
+            let end = Date(timeIntervalSinceNow: fixed ? 90 : 60)
+            var rounds = 0, isStuck = false
+            while Date() < end, !isStuck {
+                try Session.run(frontEnd, startApp: false) { session in
+                    rounds += 1
+                    let files = try (0..<3).map { try session.file("\($0).txt", "x\n") }
+                    for file in files { _ = try session.cli("--wait", file.path) }
+                    guard !poll(timeout: 5, { files.allSatisfy { session.state($0) != nil } }) else { return }
                     isStuck = true
-                    return print("EXPERIMENT stuck in round \(rounds)\n\(try shell(ps))")
-                }
-                session.killApp()
-                for file in files { _ = try session.cli("--wait", file.path) }
-                if !poll(timeout: 4, { files.allSatisfy { session.state($0) != nil } }) {
-                    print("EXPERIMENT lost in round \(rounds): \(files.map { session.state($0) != nil })\n\(try shell(ps))")
+                    print("EXPERIMENT fixed \(fixed): stuck in round \(rounds), opened \(files.map { session.state($0) != nil })")
+                    let pids = try shell("pgrep -f '^\(executable)'").split(separator: "\n")
+                    for pid in pids {
+                        print("EXPERIMENT sample\n\(try shell("sample \(pid) 1 -mayDie | sed -n '/Call graph/,/Total number/p' | head -70 | cut -c1-200"))")
+                        print("EXPERIMENT same coalition\n\(try shell("ps -axo pid,ppid,command | awk '$1 > \(pid) - 5 && $1 < \(pid) + 8' | cut -c1-200"))")
+                        kill(pid_t(pid)!, SIGKILL)
+                    }
                 }
             }
+            print("EXPERIMENT fixed \(fixed): \(rounds) rounds, stuck \(isStuck)")
         }
-        print("EXPERIMENT \(rounds) rounds, stuck \(isStuck)")
-        guard isStuck else { return }
-        let bundle = frontEnd.bundle.path
-        let start = "open -g -a '\(bundle)' --args -PisadloLaunchedByCLI YES & p=$!; sleep 3; kill $p && echo 'open hung' || { wait $p; echo open: $?; }; \(ps)"
-        for (title, script) in [
-            ("processes", ps),
-            ("lsappinfo", "lsappinfo list | grep -A12 -i '\(name)' | head -60"),
-            ("launchctl", "launchctl print gui/$(id -u) | grep -i cudz | head; launchctl list | grep -i cudz"),
-            ("open again", start),
-            ("without left over open processes", "pkill -x open; \(start)"),
-            ("open -n", start.replacingOccurrences(of: "open -g", with: "open -n -g")),
-            ("log", "log show --last 40s --style compact --predicate 'process == \"open\" OR process == \"launchservicesd\" OR process == \"lsd\" OR process == \"runningboardd\" OR process == \"CoreServicesUIAgent\"' | grep -iE 'cudz|\(name)|error|fail|denied|throttl' | tail -40 | cut -c1-400"),
-        ] {
-            print("EXPERIMENT == \(title)\n\(try shell(script))")
-        }
-        print("EXPERIMENT end \(try shell("pkill -9 -f '\(bundle)/Contents/MacOS'"))")
+        print("EXPERIMENT end")
     }
 
     @Test(arguments: FrontEnd.all)

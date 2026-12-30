@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Called before `NSApplication` exists, so that a CLI that started the app can
     /// connect as early as possible; requests are handled once the run loop runs.
     func listen() {
+        if !UserDefaults.standard.bool(forKey: "NoFix") { UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true]) }
         do {
             try server.start(
                 onRequest: { [coordinator] request, connection in coordinator.open(request, reply: connection) },
