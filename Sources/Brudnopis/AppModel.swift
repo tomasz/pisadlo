@@ -152,7 +152,8 @@ final class AppModel: DocumentPresenter {
     @ObservationIgnored private(set) var trace = ""
     private static let start = DispatchTime.now().uptimeNanoseconds
     func note(_ event: String) {
-        trace += "\((DispatchTime.now().uptimeNanoseconds - Self.start) / 1_000_000):\(event) "
+        let start = Self.start // before now: the first call sets it
+        trace += "\((DispatchTime.now().uptimeNanoseconds - start) / 1_000_000):\(event) "
     }
 
     private func show(_ id: DocumentID) {
