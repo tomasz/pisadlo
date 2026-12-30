@@ -198,18 +198,29 @@ struct EndToEnd {
     }
 
     /// Ctrl-C in the terminal: what was typed stays, and is asked about before it is lost.
+    /// So is the first change to an ordinary document. Several times, because Cmd+W follows
+    /// at once and used to win a race with SwiftUI about one time in four.
     @Test(arguments: FrontEnd.all)
-    func interruptingTheClientKeepsWhatWasTyped(frontEnd: FrontEnd) throws {
+    func closingRightAfterAChangeAsks(frontEnd: FrontEnd) throws {
         try Session.run(frontEnd) { session in
-            let file = try session.file("COMMIT_EDITMSG", "\n")
-            let cli = try session.cli("--wait", file.path)
-            _ = try session.opened(file, mode: "wait")
-            try session.type("Long message", in: file)
-            cli.interrupt()
-            _ = try session.opened(file, mode: "normal")
-            try session.key("cmd+w", in: file)
-            try #require(poll { session.state(file)?["sheet"] == "1" }, "closing did not ask")
-            #expect(session.text(file) == "Long message\n")
+            for index in 0..<10 {
+                let message = try session.file("message \(index)", "\n")
+                let cli = try session.cli("--wait", message.path)
+                _ = try session.opened(message, mode: "wait")
+                try session.type("typed", in: message)
+                cli.interrupt()
+                _ = try session.opened(message, mode: "normal")
+                try session.key("cmd+w", in: message)
+                try #require(poll { session.state(message)?["sheet"] == "1" }, "closing did not ask after Ctrl-C")
+                #expect(session.text(message) == "typed\n")
+
+                let notes = try session.file("notes \(index)", "\n")
+                #expect(try session.exitCode(of: session.cli(notes.path)) == 0)
+                _ = try session.opened(notes, mode: "normal")
+                try session.type("x", in: notes)
+                try session.key("cmd+w", in: notes)
+                try #require(poll { session.state(notes)?["sheet"] == "1" }, "closing did not ask after typing")
+            }
         }
     }
 

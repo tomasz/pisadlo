@@ -15,8 +15,8 @@ final class Document {
     let id: DocumentID
     let editor: EditorView
     private(set) var fileURL: URL? { didSet { syncWindow() } }
-    private(set) var isEdited = false { didSet { syncWindow() } }
-    var mode: DocumentMode { didSet { bindWaitKeys() } }
+    private(set) var isEdited = false { didSet { syncWindow(); updateView() } }
+    var mode: DocumentMode { didSet { bindWaitKeys(); updateView() } }
 
     @ObservationIgnored private let loader: DocumentLoader
     /// The text as loaded or last saved.
@@ -59,6 +59,12 @@ final class Document {
     private func syncWindow() {
         editor.window?.isDocumentEdited = isEdited
         editor.window?.representedURL = fileURL
+    }
+
+    /// Whether SwiftUI asks before the window closes is decided by the view as last updated.
+    /// Left to its own time, that update can come after Cmd+W, which then closes without asking.
+    private func updateView() {
+        editor.window?.contentView?.layoutSubtreeIfNeeded()
     }
 
     // MARK: Saving
