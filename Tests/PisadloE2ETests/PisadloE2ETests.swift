@@ -6,7 +6,7 @@ import Testing
 /// One app at a time: every test starts and quits its own.
 @Suite(.enabled(if: !FrontEnd.all.isEmpty), .serialized, .timeLimit(.minutes(2)))
 struct EndToEnd {
-    /// Experiment, not to be merged: which session's socket does an app that does not answer have?
+    /// Experiment, not to be merged: does waiting for `open` before ending the app prevent stuck launches?
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CI"] != nil), arguments: FrontEnd.all)
     func experiment(frontEnd: FrontEnd) throws {
         func shell(_ script: String) throws -> String {
@@ -18,25 +18,25 @@ struct EndToEnd {
             return String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         }
         let executable = try #require(Bundle(url: frontEnd.bundle)?.executablePath)
-        let end = Date(timeIntervalSinceNow: 95)
-        var rounds = 0, isStuck = false, sessions: [String] = []
-        while Date() < end, !isStuck {
-            try Session.run(frontEnd, startApp: false) { session in
-                rounds += 1
-                sessions.append("\(Date().timeIntervalSince1970) \(session.directory.lastPathComponent)")
-                let files = try (0..<3).map { try session.file("\($0).txt", "x\n") }
-                for file in files { _ = try session.cli("--wait", file.path) }
-                guard !poll(timeout: 4, { files.allSatisfy { session.state($0) != nil } }) else { return }
-                isStuck = true
-                print("EXPERIMENT stuck in round \(rounds), opened \(files.map { session.state($0) != nil })\n\(sessions.suffix(3).joined(separator: "\n"))")
-                for pid in try shell("pgrep -f '^\(executable)'").split(separator: "\n") {
-                    print("EXPERIMENT app \(try shell("ps -Eww -o pid,lstart,command -p \(pid) | tr ' ' '\\n' | grep -E 'PISADLO|MacOS|:'; lsof -aU -p \(pid)"))")
-                    print("EXPERIMENT log \(try shell("log show --last 8s --style compact --predicate 'process == \"open\" OR process == \"launchservicesd\" OR process == \"CoreServicesUIAgent\" OR eventMessage CONTAINS \"not listening\"' | grep -E 'LAUNCH|CHECKIN|QUIT|DEATH|not listening|open\\[' | cut -c1-220 | tail -60"))")
-                    kill(pid_t(pid)!, SIGKILL)
+        defer { Session.waits = true }
+        for waits in [false, true] {
+            Session.waits = waits
+            let end = Date(timeIntervalSinceNow: waits ? 60 : 35)
+            var rounds = 0, stuck = 0
+            while Date() < end {
+                try Session.run(frontEnd, startApp: false) { session in
+                    rounds += 1
+                    let files = try (0..<4).map { try session.file("\($0).txt", "x\n") }
+                    for file in files { _ = try session.cli("--wait", file.path) }
+                    // Ends as soon as one file is open, while the other launches may be under way.
+                    if poll(timeout: 4, { files.contains { session.state($0) != nil } }) { return }
+                    stuck += 1
+                    for pid in try shell("pgrep -f '^\(executable)'").split(separator: "\n") { kill(pid_t(pid)!, SIGKILL) }
                 }
             }
+            print("EXPERIMENT waits \(waits): \(rounds) rounds, \(stuck) stuck")
         }
-        print("EXPERIMENT end: \(rounds) rounds, stuck \(isStuck)")
+        print("EXPERIMENT end")
     }
 
     @Test(arguments: FrontEnd.all)

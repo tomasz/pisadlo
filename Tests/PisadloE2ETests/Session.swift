@@ -29,6 +29,8 @@ final class Session {
     let frontEnd: FrontEnd
     let directory: URL
     private var app: Process?
+    private static let pgrep = URL(fileURLWithPath: "/usr/bin/pgrep")
+    nonisolated(unsafe) static var waits = true // experiment
 
     private var socket: String { directory.appendingPathComponent("s").path }
     var environment: [String: String] {
@@ -69,6 +71,11 @@ final class Session {
     /// Ends the app without a word, like a crash. Also how every test ends: quitting takes
     /// longer, and asks if a test left something unsaved. Quitting has tests of its own.
     func killApp() {
+        // An `open` still under way would start the app again, for this session's socket, and
+        // the next session's `open` would then find an app that is running but not listening there.
+        if app == nil, Session.waits {
+            _ = poll { (try? self.exitCode(of: self.start(Self.pgrep, ["-f", "PISADLO_SOCKET=\(self.socket)"], in: self.directory, environment: [:]))) == 1 }
+        }
         guard let pid = app?.processIdentifier ?? automation("app")?["pid"].flatMap({ pid_t($0) }) else { return }
         kill(pid, SIGKILL)
         _ = poll(timeout: 5) { self.app.map { !$0.isRunning } ?? (kill(pid, 0) != 0) }
