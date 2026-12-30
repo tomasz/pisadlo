@@ -6,8 +6,7 @@ import Testing
 /// One app at a time: every test starts and quits its own.
 @Suite(.enabled(if: !FrontEnd.all.isEmpty), .serialized, .timeLimit(.minutes(2)))
 struct EndToEnd {
-    /// Experiment, not to be merged: does an `open` that outlives its session start the app
-    /// again, for a socket that is gone, and does waiting for it (`fixed`) end that? CI only.
+    /// Experiment, not to be merged: which session's socket does an app that does not answer have?
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CI"] != nil), arguments: FrontEnd.all)
     func experiment(frontEnd: FrontEnd) throws {
         func shell(_ script: String) throws -> String {
@@ -19,33 +18,25 @@ struct EndToEnd {
             return String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         }
         let executable = try #require(Bundle(url: frontEnd.bundle)?.executablePath)
-        for fixed in [false, true] {
-            let end = Date(timeIntervalSinceNow: fixed ? 120 : 90)
-            var rounds = 0, late = 0, isStuck = false
-            while Date() < end, !isStuck {
-                try Session.run(frontEnd, startApp: false) { session in
-                    rounds += 1
-                    let files = try (0..<3).map { try session.file("\($0).txt", "x\n") }
-                    for file in files { _ = try session.cli("--wait", file.path) }
-                    guard !poll(timeout: 5, { files.allSatisfy { session.state($0) != nil } }) else {
-                        let launchers = try shell("pgrep -lf 'PISADLO_SOCKET=\(session.directory.path)'").split(separator: "\n")
-                        if !launchers.isEmpty { late += 1 }
-                        if fixed { _ = poll { (try? shell("pgrep -f 'PISADLO_SOCKET=\(session.directory.path)'")) == "" } }
-                        return
-                    }
-                    isStuck = true
-                    print("EXPERIMENT fixed \(fixed): stuck in round \(rounds), opened \(files.map { session.state($0) != nil })")
-                    let pids = try shell("pgrep -f '^\(executable)'").split(separator: "\n")
-                    for pid in pids {
-                        print("EXPERIMENT session \(session.directory.path)")
-                        print("EXPERIMENT app \(try shell("ps -Eww -o pid,etime,command -p \(pid) | tr ' ' '\\n' | grep -E 'PISADLO|MacOS|^[0-9:]+$'; lsof -aU -p \(pid)"))")
-                        kill(pid_t(pid)!, SIGKILL)
-                    }
+        let end = Date(timeIntervalSinceNow: 95)
+        var rounds = 0, isStuck = false, sessions: [String] = []
+        while Date() < end, !isStuck {
+            try Session.run(frontEnd, startApp: false) { session in
+                rounds += 1
+                sessions.append("\(Date().timeIntervalSince1970) \(session.directory.lastPathComponent)")
+                let files = try (0..<3).map { try session.file("\($0).txt", "x\n") }
+                for file in files { _ = try session.cli("--wait", file.path) }
+                guard !poll(timeout: 4, { files.allSatisfy { session.state($0) != nil } }) else { return }
+                isStuck = true
+                print("EXPERIMENT stuck in round \(rounds), opened \(files.map { session.state($0) != nil })\n\(sessions.suffix(3).joined(separator: "\n"))")
+                for pid in try shell("pgrep -f '^\(executable)'").split(separator: "\n") {
+                    print("EXPERIMENT app \(try shell("ps -Eww -o pid,lstart,command -p \(pid) | tr ' ' '\\n' | grep -E 'PISADLO|MacOS|:'; lsof -aU -p \(pid)"))")
+                    print("EXPERIMENT log \(try shell("log show --last 8s --style compact --predicate 'process == \"open\" OR process == \"launchservicesd\" OR process == \"CoreServicesUIAgent\" OR eventMessage CONTAINS \"not listening\"' | grep -E 'LAUNCH|CHECKIN|QUIT|DEATH|not listening|open\\[' | cut -c1-220 | tail -60"))")
+                    kill(pid_t(pid)!, SIGKILL)
                 }
             }
-            print("EXPERIMENT fixed \(fixed): \(rounds) rounds, \(late) with an open still running, stuck \(isStuck)")
         }
-        print("EXPERIMENT end")
+        print("EXPERIMENT end: \(rounds) rounds, stuck \(isStuck)")
     }
 
     @Test(arguments: FrontEnd.all)
