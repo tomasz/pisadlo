@@ -6,49 +6,6 @@ import Testing
 /// One app at a time: every test starts and quits its own.
 @Suite(.enabled(if: !FrontEnd.all.isEmpty), .serialized, .timeLimit(.minutes(2)))
 struct EndToEnd {
-    /// Experiment, not to be merged: does waiting for `open` before ending the app prevent stuck launches?
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["CI"] != nil), arguments: FrontEnd.all)
-    func experiment(frontEnd: FrontEnd) throws {
-        func shell(_ script: String) throws -> String {
-            let process = Process(), output = Pipe()
-            process.executableURL = URL(fileURLWithPath: "/bin/sh")
-            process.arguments = ["-c", "exec 2>&1; " + script]
-            process.standardOutput = output
-            try process.run()
-            return String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        }
-        let executable = try #require(Bundle(url: frontEnd.bundle)?.executablePath)
-        defer { Session.waits = true }
-        for waits in [false, true] {
-            Session.waits = waits
-            var stuck = 0
-            for _ in 0..<5 {
-                try Session.run(frontEnd, startApp: false) { session in
-                    let file = try session.file("a.txt", "x\n")
-                    // The launch of a second command, slowed down until this session is over.
-                    _ = try session.start(
-                        URL(fileURLWithPath: "/bin/sh"),
-                        ["-c", "sleep 1.5; open -g -a '\(frontEnd.bundle.path)' --env PISADLO_SOCKET=\(session.directory.path)/s --env PISADLO_BACKGROUND=1 --args -PisadloLaunchedByCLI YES; true"],
-                        in: FileManager.default.temporaryDirectory, environment: session.environment
-                    )
-                    _ = try session.cli("--wait", file.path)
-                    #expect(poll(timeout: 5) { session.state(file) != nil })
-                }
-                usleep(2_500_000)
-                try Session.run(frontEnd, startApp: false) { session in
-                    let file = try session.file("b.txt", "x\n")
-                    _ = try session.cli("--wait", file.path)
-                    if poll(timeout: 4, { session.state(file) != nil }) { return }
-                    stuck += 1
-                    for pid in try shell("pgrep -f '^\(executable)'").split(separator: "\n") { kill(pid_t(pid)!, SIGKILL) }
-                    usleep(500_000)
-                }
-            }
-            print("EXPERIMENT waits \(waits): 5 rounds, \(stuck) stuck")
-        }
-        print("EXPERIMENT end")
-    }
-
     @Test(arguments: FrontEnd.all)
     func coldLaunchThenWarmOpen(frontEnd: FrontEnd) throws {
         try Session.run(frontEnd, startApp: false) { session in
